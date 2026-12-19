@@ -7,6 +7,12 @@ import { AuthLoadingState } from "@/components/auth/auth-loading-state";
 import { PermissionSelector } from "@/components/auth/permission-selector";
 import { LanguageKey, useLanguage } from "@/components/language-provider";
 import type { PermissionRole } from "@/lib/auth/permissions";
+import {
+  isTestSessionEnabled,
+  testLoginEmail,
+  testSessionCookie,
+  testSessionValue,
+} from "@/lib/auth/test-session";
 import languages from "@/locales/languages.json";
 
 type AuthMode = "login" | "register";
@@ -62,6 +68,7 @@ export function LoginScreen() {
       ? content.loading
       : content.loadingStages[loadingStage]
     : "";
+  const testLoginAvailable = isTestSessionEnabled();
 
   useEffect(() => {
     return () => {
@@ -130,8 +137,20 @@ export function LoginScreen() {
       return;
     }
 
-    if (!password) {
+    const isTestLogin = testLoginAvailable && visibleAuthMode === "login" && email.trim().toLowerCase() === testLoginEmail;
+
+    if (!password && !isTestLogin) {
       setError(content.errors.passwordRequired);
+      return;
+    }
+
+    if (isTestLogin) {
+      setSubmitting(true);
+      setLoadingStage("opening");
+      document.cookie = `${testSessionCookie}=${testSessionValue}; Max-Age=3600; Path=/; SameSite=Lax`;
+      startRouteTransition(() => {
+        router.push("/viewer");
+      });
       return;
     }
 
@@ -338,6 +357,25 @@ export function LoginScreen() {
                     value={email}
                   />
                 </label>
+
+                {testLoginAvailable && visibleAuthMode === "login" ? (
+                  <div className="rounded-lg border border-dashed border-[#cfd6e2] bg-[#f8fafc] px-4 py-3 text-sm text-[#6f6878]">
+                    <p className="font-semibold text-[#394150]">Local preview access</p>
+                    <p className="mt-1">Use <code className="rounded bg-white px-1 py-0.5 text-xs">{testLoginEmail}</code> to open the current app views without backend validation.</p>
+                    <button
+                      className="mt-2 font-semibold text-[#d9546d] underline underline-offset-2 hover:text-[#b83f58]"
+                      disabled={busy}
+                      onClick={() => {
+                        setEmail(testLoginEmail);
+                        setError("");
+                        setMessage("");
+                      }}
+                      type="button"
+                    >
+                      Fill test email
+                    </button>
+                  </div>
+                ) : null}
 
                 <label className="block">
                   <span className="text-sm font-semibold uppercase text-[#6d7685]">{content.fields.password}</span>

@@ -7,12 +7,21 @@ import {
 } from "@/lib/auth/permissions";
 import { getAuthenticatedProfilePermissions } from "@/lib/auth/profile-permissions";
 import { createSupabaseAuthClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { isTestSessionEnabled, testSessionCookie, testSessionValue } from "@/lib/auth/test-session";
 
 export async function requireAuthenticatedProfile(requiredPermission?: PermissionRole) {
   const cookieStore = await cookies();
   const accessToken = cookieStore.get("fleetcav_access_token")?.value;
   const permissionsCookie = cookieStore.get("fleetcav_permissions");
   const userId = cookieStore.get("fleetcav_user_id")?.value;
+
+  if (isTestSessionEnabled() && cookieStore.get(testSessionCookie)?.value === testSessionValue) {
+    return {
+      id: "test-preview-user",
+      permissions: ["admin", "dispatcher", "viewer"] as PermissionRole[],
+      role: "admin" as PermissionRole,
+    };
+  }
 
   if (!accessToken || !userId) {
     redirect("/login");

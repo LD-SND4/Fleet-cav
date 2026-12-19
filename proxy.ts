@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getPermissionForPath, parseSerializedPermissions } from "@/lib/auth/permissions";
+import { isTestSessionEnabled, testSessionCookie, testSessionValue } from "@/lib/auth/test-session";
 
 const protectedPrefixes = ["/admin", "/dispatcher", "/driver", "/viewer"];
 const authCookieNames = [
@@ -10,6 +11,7 @@ const authCookieNames = [
   "fleetcav_permissions",
   "fleetcav_role",
   "fleetcav_user_id",
+  testSessionCookie,
 ];
 
 export function proxy(request: NextRequest) {
@@ -35,9 +37,14 @@ export function proxy(request: NextRequest) {
   }
 
   const accessTokenCookie = request.cookies.get("fleetcav_access_token");
+  const testSession = request.cookies.get(testSessionCookie);
   const permissionsCookie = request.cookies.get("fleetcav_permissions");
   const roleCookie = request.cookies.get("fleetcav_role");
   const userIdCookie = request.cookies.get("fleetcav_user_id");
+
+  if (isTestSessionEnabled() && testSession?.value === testSessionValue) {
+    return NextResponse.next();
+  }
 
   if (accessTokenCookie && permissionsCookie && roleCookie && userIdCookie) {
     const requiredPermission = getPermissionForPath(pathname);
