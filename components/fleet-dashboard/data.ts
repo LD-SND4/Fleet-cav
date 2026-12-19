@@ -1,3 +1,4 @@
+import type { ShipmentCard } from "./types";
 import type { SidebarItem } from "./types";
 
 export const sidebarItems: SidebarItem[] = [
@@ -21,4 +22,11 @@ export const sidebarItems: SidebarItem[] = [
 
 export function toVehicleSlug(vehicleId: string) {
   return vehicleId.toLowerCase();
+}
+
+export function routeEndpoints({ stops, routeName }: Pick<ShipmentCard, "stops" | "routeName">) {
+  if (stops.length < 2) return routeName;
+  const start = stops[0].split(",")[0].trim();
+  const end = stops[stops.length - 1].split(",")[0].trim();
+  return start && end ? start + " → " + end : routeName;
 }

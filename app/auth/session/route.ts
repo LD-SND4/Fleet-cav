@@ -1,6 +1,8 @@
+import { testSessionCookie } from "@/lib/auth/test-session";
 import { NextResponse } from "next/server";
 
 const authCookieNames = [
+  testSessionCookie,
   "fleetcav_access_token",
   "fleetcav_permission_requests",
   "fleetcav_refresh_token",

@@ -1,75 +1,58 @@
 "use client";
 
-import { LanguageKey, useLanguage } from "@/components/language-provider";
-import { CurrentLocationMap } from "@/components/map/current-location-map";
-import { WorkspaceViewSidebar } from "@/components/shared/workspace-view-sidebar";
-import type { PermissionRole } from "@/lib/auth/permissions";
-import languages from "@/locales/languages.json";
-
-import { sidebarItems } from "./data";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useLanguage } from "@/components/language-provider";
 import { DetailPanel } from "./detail-panel";
-import { DashboardSidebar } from "./sidebar";
-import { TrackingPanel } from "./tracking-panel";
+import { Status } from "./status";
 import type { ShipmentCard } from "./types";
 
-export function FleetDashboardShell({
-  selectedShipment,
-  shipments,
-  workspacePermissions,
-}: {
+export function ShipmentBrowser({ selectedShipment, shipments, viewer = false }: {
   selectedShipment: ShipmentCard | null;
   shipments: ShipmentCard[];
-  workspacePermissions?: PermissionRole[];
+  viewer?: boolean;
 }) {
-  const { languageKey, setLanguageKey } = useLanguage();
-  const content = languages[languageKey].fleetDashboard;
-  const activeWorkspacePermissions: PermissionRole[] = workspacePermissions?.length ? workspacePermissions : ["dispatcher"];
+  const es = useLanguage().languageKey === "es";
+  const selectedId = useSearchParams().get("shipment");
+  const selected = viewer && selectedId
+    ? shipments.find(s => s.id === selectedId && s.fleetId === selectedShipment?.fleetId) ?? selectedShipment
+    : selectedShipment;
+  const router = useRouter();
+  const href = (s: ShipmentCard) => viewer
+    ? "/viewer/fleet/" + encodeURIComponent(s.fleetId) + "?shipment=" + encodeURIComponent(s.id)
+    : "/dispatcher/tracking/" + encodeURIComponent(s.id.toLowerCase());
+  const title = es ? "Envíos" : "Shipments";
 
   return (
-    <main className="min-h-screen bg-[#f4f2fb] text-[#201c27]">
-      <div className="grid min-h-screen lg:grid-cols-[15rem_1fr]">
-        <WorkspaceViewSidebar activePermission="dispatcher" workspacePermissions={activeWorkspacePermissions} />
-        <div className="relative min-h-screen overflow-hidden bg-white/65">
-          <div className="grid min-h-screen lg:grid-cols-[18rem_1fr] xl:grid-cols-[18rem_1.15fr_1.45fr]">
-          {/*   <DashboardSidebar items={sidebarItems} /> */}
-           {/*  <TrackingPanel selectedVehicleId={selectedShipment?.id} shipments={shipments} /> */}
-           {/*  {selectedShipment ? <DetailPanel shipment={selectedShipment} /> : <EmptyTrackingDetail content={content.emptyDetail} />} */}
-          </div>
-          <div className="fixed bottom-4 left-4 z-40 flex flex-wrap justify-end gap-2">
-            <div className="rounded-full border border-[#ece8f1] bg-white/90 p-1 shadow-[0_12px_28px_rgba(69,48,107,0.14)] backdrop-blur">
-              {(["es", "en"] as LanguageKey[]).map((key) => (
-                <button
-                  aria-pressed={languageKey === key}
-                  className={[
-                    "rounded-full px-3 py-2 text-xs font-semibold uppercase transition",
-                    languageKey === key ? "bg-[#ef667c] text-white" : "text-[#6f6878] hover:bg-[#fff2f5] hover:text-[#d9546d]",
-                  ].join(" ")}
-                  key={key}
-                  onClick={() => setLanguageKey(key)}
-                  type="button"
-                >
-                  {key === "es" ? "ESP" : "ENG"}
-                </button>
-              ))}
-            </div>
-          </div>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(15rem,28%)_minmax(0,1fr)]">
+      <nav aria-label={title} className="min-w-0 rounded-xl border border-slate-200 bg-white p-2">
+        <select className="block w-full truncate rounded-lg bg-white p-2 text-sm font-semibold lg:hidden" aria-label={title} value={selected?.id ?? ""} onChange={event => {
+          const item = shipments.find(s => s.id === event.target.value);
+          if (item) router.push(href(item));
+        }}>
+          {!selected && <option value="" disabled>{title}</option>}
+          {shipments.map(s => <option key={s.id} value={s.id}>{s.id} · {s.routeName}</option>)}
+        </select>
+        <h2 className="hidden lg:block px-3 py-2 font-semibold">{title} <span className="ml-1 text-sm text-slate-500">{shipments.length}</span></h2>
+        <div className="hidden lg:flex gap-1 overflow-auto lg:max-h-[70vh] lg:flex-col">
+          {shipments.map(s => (
+            <Link
+              key={s.id}
+              href={href(s)}
+              aria-current={selected?.id === s.id ? "page" : undefined}
+              className="w-60 shrink-0 rounded-lg border border-transparent p-3 text-sm break-words hover:bg-slate-50 aria-[current=page]:border-rose-200 aria-[current=page]:bg-rose-50 lg:w-full"
+            >
+              <span className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                <strong>{s.id}</strong><Status status={s.status} />
+              </span>
+              <span className="text-slate-600">{s.routeName}</span>
+            </Link>
+          ))}
         </div>
-      </div>
-    </main>
-  );
-}
-
-function EmptyTrackingDetail({ content }: { content: typeof languages.en.fleetDashboard.emptyDetail }) {
-  return (
-    <section className="space-y-6 bg-white px-8 py-8">
-      <div>
-        <p className="text-sm font-semibold uppercase text-[#8a8393]">{content.eyebrow}</p>
-        <h2 className="mt-1 text-4xl font-semibold tracking-tight text-[#2c2933]">{content.title}</h2>
-        <p className="mt-3 max-w-xl text-[#6f6878]">
-          {content.description}
-        </p>
-      </div>
-      <CurrentLocationMap />
-    </section>
+      </nav>
+      {selected ? <DetailPanel key={selected.id} shipment={selected} viewer={viewer} /> :
+        <p className="rounded-xl border border-slate-200 bg-white p-6">{es ? "Envío no encontrado." : "Shipment not found."}</p>}
+    </div>
   );
 }

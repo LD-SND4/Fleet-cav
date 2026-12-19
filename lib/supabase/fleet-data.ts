@@ -2,7 +2,10 @@ import "server-only";
 
 import type { CargoPhoto, ShipmentCard } from "@/components/fleet-dashboard/types";
 
+import { demoDrivers, demoFleets, demoShipments } from "./demo-fleet";
 import type { Database } from "./database.types";
+import { isDemoSession } from "@/lib/auth/demo-session";
+
 import { createSupabaseServerClient } from "./server";
 
 type FleetRow = Database["public"]["Tables"]["fleets"]["Row"];
@@ -75,6 +78,8 @@ const pocShipmentSelect = `
 `;
 
 export async function getShipmentCards(): Promise<ShipmentCard[]> {
+  if (await isDemoSession()) return demoShipments;
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -129,6 +134,8 @@ export async function getShipmentCardByFleetId(fleetId: string): Promise<Shipmen
 }
 
 export async function getFleetOptions(): Promise<FleetOption[]> {
+  if (await isDemoSession()) return demoFleets;
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -146,6 +153,8 @@ export async function getFleetOptions(): Promise<FleetOption[]> {
 }
 
 export async function getFleetLogEntries(): Promise<FleetLogEntry[]> {
+  if (await isDemoSession()) return demoFleets;
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -163,6 +172,8 @@ export async function getFleetLogEntries(): Promise<FleetLogEntry[]> {
 }
 
 export async function getDriverOptions(): Promise<DriverOption[]> {
+  if (await isDemoSession()) return demoDrivers;
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -201,6 +212,8 @@ export async function getDriverOptions(): Promise<DriverOption[]> {
 }
 
 export async function getCargoPhotosForShipment(shipmentId: string): Promise<CargoPhoto[]> {
+  if (await isDemoSession()) return [];
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -239,6 +252,8 @@ export async function getCargoPhotosForShipment(shipmentId: string): Promise<Car
 }
 
 export async function getCargoPhotos(): Promise<CargoPhoto[]> {
+  if (await isDemoSession()) return [];
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -302,6 +317,10 @@ function mapShipmentRowToCard(row: ShipmentQueryRow): ShipmentCard {
     status: row.status,
     startedAt: row.started_at,
     stops: sortedStops.map((stop) => stop.address),
+    stopOrders: sortedStops.map(stop => stop.stop_order),
+    stopCoordinates: sortedStops.map(({ latitude, longitude }) =>
+      latitude == null || longitude == null ? null : [latitude, longitude],
+    ),
     temperatureCelsius: row.temperature_celsius,
     timeLeft: row.time_left_text ?? "",
     vehicleType: row.vehicle_type,

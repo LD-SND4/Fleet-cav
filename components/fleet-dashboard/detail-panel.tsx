@@ -1,119 +1,76 @@
 "use client";
 
-import { CurrentLocationMap } from "@/components/map/current-location-map";
-import { useLanguage } from "@/components/language-provider";
-import languages from "@/locales/languages.json";
+import { routeEndpoints } from "@/components/fleet-dashboard/data";
 
+import { useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faMobileScreenButton, faTruck } from "@fortawesome/free-solid-svg-icons";
+import { RouteMap } from "@/components/map/current-location-map";
+import { useLanguage } from "@/components/language-provider";
+import { Status } from "./status";
 import type { ShipmentCard } from "./types";
 
-type DetailContent = typeof languages.en.fleetDashboard.detail;
-
-function getDetailStatus(status: string, content: DetailContent) {
-  if (status === "On Route") {
-    return content.onRoute;
-  }
-
-  if (status === "Waiting") {
-    return content.waiting;
-  }
-
-  if (status === "Inactive") {
-    return content.inactive;
-  }
-
-  return status;
-}
-
-export function DetailPanel({ shipment }: { shipment: ShipmentCard }) {
-  const { languageKey } = useLanguage();
-  const content = languages[languageKey].fleetDashboard.detail;
-  const telemetryItems = [
-    shipment.currentLatitude != null && shipment.currentLongitude != null
-      ? {
-          label: content.currentLocation,
-          value: `${shipment.currentLatitude.toFixed(5)}, ${shipment.currentLongitude.toFixed(5)}`,
-        }
-      : null,
-    shipment.averageSpeedKmh !== null && shipment.averageSpeedKmh !== undefined
-      ? { label: content.averageSpeed, value: `${shipment.averageSpeedKmh} km/h` }
-      : null,
-    shipment.temperatureCelsius !== null && shipment.temperatureCelsius !== undefined
-      ? { label: content.temperature, value: `${shipment.temperatureCelsius} C` }
-      : null,
-    shipment.fuelEfficiencyKmPerGallon !== null && shipment.fuelEfficiencyKmPerGallon !== undefined
-      ? { label: content.fuelEfficiency, value: `${shipment.fuelEfficiencyKmPerGallon} km/gal` }
-      : null,
-  ].filter((item): item is { label: string; value: string } => Boolean(item));
+export function DetailPanel({ shipment: s, viewer }: { shipment: ShipmentCard; viewer: boolean }) {
+  const es = useLanguage().languageKey === "es";
+  const [driver, setDriver] = useState(false);
+  const metrics = [
+    [es ? "Llegada estimada" : "Estimated arrival", s.eta],
+    [es ? "Tiempo restante" : "Time left", s.timeLeft],
+    [es ? "Distancia" : "Distance", s.distanceKm + " km"],
+    [es ? "Peso" : "Weight", s.weightKg.toLocaleString(es ? "es-VE" : "en-US") + " kg"],
+  ];
 
   return (
-    <section className="space-y-8 bg-white px-8 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-4">
-          <div>
-            <p className="mb-2 text-sm font-semibold uppercase text-[#8a8393]">{shipment.fleetId}</p>
-            <h2 className="text-5xl font-semibold tracking-tight text-[#2c2933]">{shipment.id}</h2>
-            <p className="mt-2 text-lg text-[#6f6878]">{shipment.fleetLabel}</p>
-          </div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#eef9f1] px-4 py-2 text-base font-medium text-[#41a85f]">
-            <span className="h-3 w-3 rounded-full bg-current" />
-            {getDetailStatus(shipment.status, content)}
-          </span>
+    <article className={"min-w-0 space-y-5 rounded-xl border border-slate-200 bg-white p-5 break-words sm:p-6 " + (driver ? "mx-auto w-full max-w-md" : "")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-600">
+          <FontAwesomeIcon icon={faTruck} /> {s.id} · {s.fleetLabel} <Status status={s.status} />
         </div>
-        <div className="flex gap-3">
-          <button className="rounded-lg border border-[#f0b4c0] px-5 py-3 text-sm font-semibold text-[#d9546d]">
-            {content.callDriver}
-          </button>
-          <button className="rounded-lg bg-[#ef667c] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(239,102,124,0.22)]">
-            {content.chatWithDriver}
-          </button>
-        </div>
+        {!viewer && <button className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50" aria-pressed={driver} onClick={() => setDriver(!driver)}>
+          <FontAwesomeIcon icon={faMobileScreenButton} className="mr-2" />
+          {driver ? (es ? "Volver al despacho" : "Back to dispatch") : (es ? "Vista del conductor" : "Driver preview")}
+        </button>}
       </div>
-
-      <section className="space-y-4">
-        <h3 className="text-2xl font-semibold text-[#2c2933]">{content.selectedRouteComponent}</h3>
-        <div className="overflow-hidden rounded-lg border border-[#ece8f1] bg-white shadow-[0_16px_36px_rgba(69,48,107,0.06)]">
-          <div className="relative h-52 bg-[#f2eff6]">
-            <div className="absolute inset-y-0 left-[24%] right-[10%] rounded-lg bg-[repeating-linear-gradient(135deg,#ef667c_0,#ef667c_28px,#ee6277_28px,#ee6277_56px)] opacity-90" />
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="rounded-lg bg-white/90 px-5 py-3 text-lg font-semibold text-[#d9546d]">
-                {content.readyForAction}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3 px-5 py-5">
-            <button className="rounded-lg bg-[#ef667c] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(239,102,124,0.22)]">
-              {content.openRoute}
-            </button>
-            <button className="rounded-lg border border-[#f0b4c0] px-5 py-3 text-sm font-semibold text-[#d9546d]">
-              {content.assignAction}
-            </button>
-          </div>
-        </div>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{routeEndpoints(s)}</h2>
+        <p className="mt-1 text-sm text-slate-600">{!viewer && s.driverName + " · "}{s.cargoSummary}</p>
+      </div>
+      <RouteMap shipment={s} />
+      <dl className={"grid grid-cols-2 gap-4 border-y border-slate-200 py-4 " + (driver ? "" : "sm:grid-cols-4")}>
+        {metrics.map(([label, value]) => <div key={label}>
+          <dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1 font-semibold">{value || "—"}</dd>
+        </div>)}
+      </dl>
+      <section>
+        <h3 className="mb-3 font-semibold">{es ? "Itinerario" : "Itinerary"}</h3>
+        <ol>
+          {s.stops.map((stop, index) => {
+            const start = index === 0;
+            const end = !start && index === s.stops.length - 1;
+            const label = start ? (es ? "Origen" : "Start") : end ? (es ? "Destino" : "End") : (es ? "Parada" : "Stop");
+            return (
+              <li key={index} className="relative flex items-center gap-3 pb-4 last:pb-0">
+                {index < s.stops.length - 1 && <span className="absolute top-7 bottom-0 left-[13px] border-l-2 border-dashed border-slate-300" />}
+                <span className={"relative grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold " + (start ? "bg-emerald-700 text-white" : end ? "bg-rose-700 text-white" : "bg-blue-50 text-blue-800")}>
+                  {start ? "A" : end ? "B" : index}
+                </span>
+                <div><p className="text-xs text-slate-600">{label}</p><p className="text-sm font-semibold">{stop}</p></div>
+              </li>
+            );
+          })}
+        </ol>
+        {!s.stops.length && <p className="text-sm text-slate-600">{es ? "Sin paradas registradas" : "No stops recorded"}</p>}
       </section>
-
-      {telemetryItems.length ? (
-        <section className="space-y-4">
-          <h3 className="text-2xl font-semibold text-[#2c2933]">{content.telemetry}</h3>
-          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {telemetryItems.map((item) => (
-              <div className="rounded-lg border border-[#ece8f1] bg-[#f8f7fb] px-4 py-3" key={item.label}>
-                <dt className="text-xs font-semibold uppercase text-[#8a8393]">{item.label}</dt>
-                <dd className="mt-1 text-sm font-semibold text-[#394150]">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
-
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h3 className="text-2xl font-semibold text-[#2c2933]">{content.route}</h3>
-          <button className="rounded-lg border border-[#f0b4c0] px-5 py-3 text-sm font-semibold text-[#d9546d]">
-            {content.changeRoute}
-          </button>
+      {!viewer && !driver && <details className="border-t border-slate-200 pt-4 text-sm">
+        <summary className="cursor-pointer font-semibold">{es ? "Combustible y telemetría" : "Fuel and telemetry"}</summary>
+        <div className="mt-3 flex flex-wrap gap-4 text-slate-600">
+          <span>USD {s.fuelCostUsd.toFixed(2)}</span>
+          {s.fuelEfficiencyKmPerGallon != null && <span>{s.fuelEfficiencyKmPerGallon} km/gal</span>}
+          {s.averageSpeedKmh != null && <span>{s.averageSpeedKmh} km/h</span>}
+          {s.temperatureCelsius != null && <span>{s.temperatureCelsius} °C</span>}
+          {s.currentLatitude != null && s.currentLongitude != null && <span>{s.currentLatitude}, {s.currentLongitude}</span>}
         </div>
-        <CurrentLocationMap />
-      </section>
-    </section>
+      </details>}
+    </article>
   );
 }

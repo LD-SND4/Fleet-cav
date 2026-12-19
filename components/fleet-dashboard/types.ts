@@ -33,6 +33,8 @@ export type ShipmentCard = {
   eta: string;
   timeLeft: string;
   stops: string[];
+  stopOrders?: number[];
+  stopCoordinates?: ([number, number] | null)[];
   startedAt?: string | null;
   vehicleType: "box" | "semi" | "van";
   active?: boolean;

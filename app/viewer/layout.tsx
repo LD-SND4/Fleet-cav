@@ -8,6 +8,7 @@ export default async function ViewerLayout({ children }: { children: ReactNode }
 
   return (
     <RoleLayoutShell
+      isDemo={profile.isDemo}
       roleKey="viewer"
       descriptionKey="viewerHome"
       navItems={[

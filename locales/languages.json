@@ -157,7 +157,7 @@
         "fleets": "Fleets",
         "data": "Data",
         "route": "Route",
-        "defaultFleet": "Default fleet"
+        "defaultFleet": "Shipment tracking"
       },
       "status": {
         "onRoute": "On Route",
@@ -603,7 +603,7 @@
       },
       "nav": {
         "overview": "Resumen",
-        "dispatcherTracking": "Seguimiento del despachador",
+        "dispatcherTracking": "Seguimiento",
         "switchUser": "Cambiar usuario",
         "home": "Inicio",
         "tracking": "Seguimiento",
@@ -611,7 +611,7 @@
         "fleets": "Flotas",
         "data": "Datos",
         "route": "Ruta",
-        "defaultFleet": "Flota predeterminada"
+        "defaultFleet": "Seguimiento de envíos"
       },
       "status": {
         "onRoute": "En ruta",

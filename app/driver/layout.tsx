@@ -8,6 +8,7 @@ export default async function DriverLayout({ children }: { children: ReactNode }
 
   return (
     <RoleLayoutShell
+      isDemo={profile.isDemo}
       roleKey="driver"
       descriptionKey="driverHome"
       navItems={[

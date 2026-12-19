@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 
+import { requireAuthenticatedProfile } from "@/lib/auth/require-authenticated-profile";
+import { isDemoSession } from "@/lib/auth/demo-session";
+
 import { createSupabaseServerClient } from "./server";
 
 const revalidationPaths = ["/admin", "/dispatcher", "/dispatcher/data", "/dispatcher/tracking", "/driver", "/viewer"];
 
 export async function upsertFleetAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const id = getText(formData, "id");
 
   await throwIfError(
@@ -23,14 +26,14 @@ export async function upsertFleetAction(formData: FormData) {
 }
 
 export async function deleteFleetAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
 
   await throwIfError(supabase.from("fleets").delete().eq("id", getText(formData, "id")), "fleet");
   revalidateFleetPaths();
 }
 
 export async function upsertDriverAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const id = getText(formData, "id", false);
   const basePayload = {
     ...(id ? { id } : {}),
@@ -52,14 +55,14 @@ export async function upsertDriverAction(formData: FormData) {
 }
 
 export async function deleteDriverAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
 
   await throwIfError(supabase.from("drivers").delete().eq("id", getText(formData, "id")), "driver");
   revalidateFleetPaths();
 }
 
 export async function upsertShipmentAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const isActive = formData.get("is_active") === "on";
 
   if (isActive) {
@@ -103,14 +106,14 @@ export async function upsertShipmentAction(formData: FormData) {
 }
 
 export async function deleteShipmentAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
 
   await throwIfError(supabase.from("shipments").delete().eq("id", getText(formData, "id")), "shipment");
   revalidateFleetPaths();
 }
 
 export async function updateShipmentLifecycleAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const id = getText(formData, "id");
   const status = getText(formData, "status") as "On Route" | "Waiting" | "Inactive";
   const isActive = status === "On Route";
@@ -134,7 +137,7 @@ export async function updateShipmentLifecycleAction(formData: FormData) {
 }
 
 export async function upsertShipmentStopAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const basePayload = {
     address: getText(formData, "address"),
     shipment_id: getText(formData, "shipment_id"),
@@ -157,7 +160,7 @@ export async function upsertShipmentStopAction(formData: FormData) {
 }
 
 export async function deleteShipmentStopAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
 
   await throwIfError(
     supabase
@@ -171,7 +174,7 @@ export async function deleteShipmentStopAction(formData: FormData) {
 }
 
 export async function upsertCargoPhotoAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
   const basePayload = {
     captured_time_text: getText(formData, "captured_time_text", false),
     id: getText(formData, "id"),
@@ -194,13 +197,18 @@ export async function upsertCargoPhotoAction(formData: FormData) {
 }
 
 export async function deleteCargoPhotoAction(formData: FormData) {
-  const supabase = requireSupabase();
+  const supabase = await requireSupabase();
 
   await throwIfError(supabase.from("cargo_photos").delete().eq("id", getText(formData, "id")), "cargo photo");
   revalidateFleetPaths();
 }
 
-function requireSupabase() {
+async function requireSupabase() {
+  if (await isDemoSession()) {
+    throw new Error("Demo fleet data is read-only.");
+  }
+
+  await requireAuthenticatedProfile("dispatcher");
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {

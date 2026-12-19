@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRightFromBracket, faKey, faTimes, faUserCircle, faUsersGear } from "@fortawesome/free-solid-svg-icons";
 
@@ -18,7 +16,6 @@ type AccountProfile = {
 };
 
 export function AccountProfileModal({ workspacePermissions }: { workspacePermissions: PermissionRole[] }) {
-  const router = useRouter();
   const { languageKey } = useLanguage();
   const roleLabels = languages[languageKey].roleDashboard.roles;
   const navLabels = languages[languageKey].roleDashboard.nav;
@@ -89,8 +86,12 @@ export function AccountProfileModal({ workspacePermissions }: { workspacePermiss
   }
 
   async function handleLogOff() {
-    await fetch("/auth/account", { method: "DELETE" });
-    router.push("/login");
+    const response = await fetch("/auth/account", { method: "DELETE", signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (response?.ok) {
+      window.location.replace("/login");
+    } else {
+      setMessage(isSpanish ? "No se pudo cerrar la sesión." : "Could not sign out.");
+    }
   }
 
   const currentPermissions = profile?.permissions.length ? profile.permissions : workspacePermissions;
@@ -190,10 +191,10 @@ export function AccountProfileModal({ workspacePermissions }: { workspacePermiss
                 <FontAwesomeIcon className="h-4 w-4" icon={faKey} />
                 {isSpanish ? "Restablecer" : "Reset password"}
               </button>
-              <Link className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dfe3ea] bg-white px-4 py-3 text-sm font-semibold text-[#394150] transition hover:border-[#ef667c] hover:text-[#d9546d]" href="/login">
+              <button type="button" onClick={handleLogOff} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dfe3ea] bg-white px-4 py-3 text-sm font-semibold text-[#394150] transition hover:border-[#ef667c] hover:text-[#d9546d]">
                 <FontAwesomeIcon className="h-4 w-4" icon={faUsersGear} />
                 {navLabels.switchUser}
-              </Link>
+              </button>
               <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#ef667c] px-4 py-3 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(239,102,124,0.20)] transition hover:bg-[#e75970] sm:col-span-2" onClick={handleLogOff} type="button">
                 <FontAwesomeIcon className="h-4 w-4" icon={faArrowRightFromBracket} />
                 {isSpanish ? "Cerrar sesion" : "Log off"}

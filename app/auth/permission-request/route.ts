@@ -1,3 +1,4 @@
+import { isDemoSession } from "@/lib/auth/demo-session";
 import { NextRequest, NextResponse } from "next/server";
 
 import { isPermissionDisabled, isPermissionRole, permissionRoles, type PermissionRole } from "@/lib/auth/permissions";
@@ -8,6 +9,7 @@ import {
 } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
+  if (await isDemoSession()) return NextResponse.json({ error: "Demo is read-only." }, { status: 403 });
   const authClient = createSupabaseAuthClient();
 
   if (!authClient) {

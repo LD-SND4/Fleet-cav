@@ -1,65 +1,44 @@
-import type { PermissionRole } from "@/lib/auth/permissions";
-import { isPermissionDisabled, permissionRoles } from "@/lib/auth/permissions";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faChartColumn, faEye, faRoute, faTruck } from "@fortawesome/free-solid-svg-icons";
+import { useLanguage } from "@/components/language-provider";
+import { isPermissionDisabled, permissionRoles, type PermissionRole } from "@/lib/auth/permissions";
 import languages from "@/locales/languages.json";
 
-type PermissionContent = typeof languages.en.appLogin.permissions;
+const roles = {
+  admin: { icon: faChartColumn, es: "Costos y rendimiento", en: "Costs and performance" },
+  dispatcher: { icon: faRoute, es: "Rutas y asignaciones", en: "Routes and assignments" },
+  viewer: { icon: faEye, es: "Consulta de envíos", en: "Shipment tracking" },
+  driver: { icon: faTruck, es: "Ruta y entregas", en: "Route and deliveries" },
+};
 
-export function PermissionSelector({
-  content,
-  disabled,
-  onToggle,
-  selectedPermissions,
-}: {
-  content: PermissionContent;
+export function PermissionSelector({ content, disabled, onToggle, selectedPermissions }: {
+  content: typeof languages.en.appLogin.permissions;
   disabled: boolean;
   onToggle: (permission: PermissionRole) => void;
   selectedPermissions: PermissionRole[];
 }) {
+  const { languageKey } = useLanguage();
+  const es = languageKey === "es";
   return (
-    <fieldset className="space-y-3">
-      <div>
-        <legend className="text-sm font-semibold uppercase text-[#6d7685]">{content.label}</legend>
-        <p className="mt-1 text-sm leading-6 text-[#6f6878]">{content.intro}</p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {permissionRoles.map((permission) => {
-          const permissionDisabled = isPermissionDisabled(permission);
-          const selected = selectedPermissions.includes(permission) && !permissionDisabled;
-          const roleContent = content.roles[permission];
-          const label = permissionDisabled ? `${roleContent.label} (Disabled)` : roleContent.label;
-
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold text-slate-700">
+        {es ? "Solicita uno o más accesos" : "Request one or more roles"}
+      </legend>
+      <div className="grid grid-cols-2 gap-2">
+        {permissionRoles.map(role => {
+          const locked = isPermissionDisabled(role);
+          const selected = selectedPermissions.includes(role) && !locked;
           return (
-            <label
-              className={[
-                "flex min-h-32 cursor-pointer gap-3 rounded-lg border bg-white p-4 shadow-[0_10px_24px_rgba(69,48,107,0.05)] transition",
-                selected
-                  ? "border-[#ef667c] ring-2 ring-[#ffd5de]"
-                  : "border-[#dfe3ea] hover:border-[#ef667c] hover:bg-[#fffafb]",
-                disabled || permissionDisabled ? "cursor-not-allowed opacity-70" : "",
-              ].join(" ")}
-              key={permission}
-            >
-              <input
-                aria-label={label}
-                checked={selected}
-                className="mt-1 h-4 w-4 flex-none accent-[#ef667c]"
-                disabled={disabled || permissionDisabled}
-                onChange={() => onToggle(permission)}
-                type="checkbox"
-              />
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[#2c2933]">{label}</span>
-                  <span
-                    className={[
-                      "rounded-full px-2.5 py-1 text-[0.68rem] font-semibold uppercase",
-                      selected ? "bg-[#fff2f5] text-[#d9546d]" : "bg-[#edf4f7] text-[#58707a]",
-                    ].join(" ")}
-                  >
-                    {selected ? content.selected : content.notSelected}
-                  </span>
-                </span>
-                <span className="mt-2 block text-sm leading-6 text-[#6f6878]">{roleContent.description}</span>
+            <label key={role} className={"min-w-0 rounded-xl border p-3 " + (locked
+              ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500"
+              : selected ? "cursor-pointer border-rose-600 bg-rose-50" : "cursor-pointer border-slate-200 hover:border-rose-400")}>
+              <span className="mb-1.5 flex items-center justify-between">
+                <FontAwesomeIcon className={selected ? "text-rose-700" : "text-slate-500"} icon={roles[role].icon} />
+                <input type="checkbox" checked={selected} disabled={disabled || locked} onChange={() => onToggle(role)} className="size-4 accent-rose-700" />
+              </span>
+              <span className="block text-sm font-semibold break-words">{content.roles[role].label}</span>
+              <span className="block text-xs leading-5 text-slate-600">
+                {locked ? (es ? "No disponible" : "Unavailable") : roles[role][languageKey]}
               </span>
             </label>
           );

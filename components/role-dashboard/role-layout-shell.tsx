@@ -1,95 +1,80 @@
 "use client";
 
-import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { LanguageKey, useLanguage } from "@/components/language-provider";
-import { WorkspaceViewSidebar } from "@/components/shared/workspace-view-sidebar";
+import { useLanguage } from "@/components/language-provider";
+import { AccountProfileModal } from "@/components/shared/account-profile-modal";
+import { WorkspaceViewSidebar, type RoleNavItem } from "@/components/shared/workspace-view-sidebar";
 import type { PermissionRole } from "@/lib/auth/permissions";
 import languages from "@/locales/languages.json";
 
-type RoleKey = PermissionRole;
-type RoleDescriptionKey = keyof typeof languages.en.roleDashboard.descriptions;
-type RoleNavKey = keyof typeof languages.en.roleDashboard.nav;
-
-type RoleNavItem = {
-  labelKey: RoleNavKey;
-  href: string;
-};
-
 export function RoleLayoutShell({
   roleKey,
-  descriptionKey,
   navItems,
   workspacePermissions,
+  isDemo = false,
   children,
 }: {
-  roleKey: RoleKey;
-  descriptionKey: RoleDescriptionKey;
+  roleKey: PermissionRole;
+  descriptionKey: keyof typeof languages.en.roleDashboard.descriptions;
   navItems: RoleNavItem[];
   workspacePermissions?: PermissionRole[];
+  isDemo?: boolean;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
   const { languageKey, setLanguageKey } = useLanguage();
   const content = languages[languageKey].roleDashboard;
-  const activeWorkspacePermissions = workspacePermissions?.length ? workspacePermissions : [roleKey];
-  const shellNavItems = navItems.filter((item) => item.href !== "/login");
+  const permissions = workspacePermissions?.length ? workspacePermissions : [roleKey];
+  const items = navItems.filter((item) => item.href !== "/login");
+  const current = items
+    .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const title = current?.href === "/dispatcher"
+    ? languageKey === "es" ? "Centro de despacho" : "Dispatch center"
+    : current ? content.nav[current.labelKey] : content.roles[roleKey];
 
   return (
-    <main className="min-h-screen bg-[#f4f2fb] text-[#201c27]">
-      <div className="grid min-h-screen lg:grid-cols-[15rem_1fr]">
-        <WorkspaceViewSidebar activePermission={roleKey} workspacePermissions={activeWorkspacePermissions} />
-        <div className="relative min-h-screen overflow-hidden bg-white/70">
-          <header className="border-b border-[#ece8f1] bg-[#fbfafc]">
-            <div className="flex flex-wrap items-center justify-between gap-5 px-7 py-7 sm:px-10">
-              <div className="flex items-center gap-4">
-                <div className="grid h-14 w-14 place-items-center rounded-full bg-[#29262f] text-sm font-semibold text-white">
-                  FC
-                </div>
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#8a8393]">{content.roles[roleKey]}</p>
-                  <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#2c2933]">
-                    {content.descriptions[descriptionKey]}
-                  </h1>
-                </div>
-              </div>
-              <nav className="flex flex-wrap gap-2">
-                {shellNavItems.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={[
-                      "rounded-lg border px-4 py-2 text-sm font-semibold shadow-[0_10px_24px_rgba(69,48,107,0.05)] transition",
-                      item.href === "/login"
-                        ? "border-[#f0b4c0] bg-[#fff2f5] text-[#d9546d] hover:border-[#ef667c] hover:bg-[#ef667c] hover:text-white"
-                        : "border-[#ece8f1] bg-white text-[#394150] hover:border-[#ef667c] hover:text-[#d9546d]",
-                    ].join(" ")}
-                  >
-                    {content.nav[item.labelKey]}
-                  </Link>
-                ))}
-              </nav>
+    <div className="min-h-screen bg-[#f5f7fa] text-[#142238] lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <WorkspaceViewSidebar
+        activePermission={roleKey}
+        workspacePermissions={permissions}
+        navItems={items}
+        currentHref={current?.href}
+      />
+      <div className="min-w-0">
+        <header className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex min-h-18 max-w-[1500px] items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-base leading-tight font-bold tracking-tight sm:text-xl">{title}</h1>
+              {isDemo && (
+                <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
+                  {languageKey === "es" ? "Demo · Solo lectura" : "Demo · Read only"}
+                </span>
+              )}
             </div>
-          </header>
-          <div className="min-h-[calc(100vh-7rem)] bg-[#f4f2fb] px-5 py-6 sm:px-8 lg:px-10">{children}</div>
-          <div className="fixed bottom-4 left-4 z-40 rounded-full border border-[#ece8f1] bg-white/90 p-1 shadow-[0_12px_28px_rgba(69,48,107,0.14)] backdrop-blur">
-            {(["es", "en"] as LanguageKey[]).map((key) => (
-              <button
-                aria-pressed={languageKey === key}
-                className={[
-                  "rounded-full px-3 py-2 text-xs font-semibold uppercase transition",
-                  languageKey === key ? "bg-[#ef667c] text-white" : "text-[#6f6878] hover:bg-[#fff2f5] hover:text-[#d9546d]",
-                ].join(" ")}
-                key={key}
-                onClick={() => setLanguageKey(key)}
-                type="button"
-              >
-                {key === "es" ? "ESP" : "ENG"}
-              </button>
-            ))}
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <div className="flex rounded-lg bg-slate-100 p-1">
+                {(["es", "en"] as const).map((key) => (
+                  <button
+                    aria-label={key === "es" ? "Español" : "English"}
+                    aria-pressed={languageKey === key}
+                    className={`rounded-md px-2 py-2 text-xs font-semibold uppercase sm:px-3 ${languageKey === key ? "bg-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                    key={key}
+                    onClick={() => setLanguageKey(key)}
+                    type="button"
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
+              <AccountProfileModal workspacePermissions={permissions} />
+            </div>
           </div>
-        </div>
+        </header>
+        <main className="mx-auto max-w-[1500px] p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
-    </main>
+    </div>
   );
 }

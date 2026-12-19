@@ -16,9 +16,12 @@ export async function requireAuthenticatedProfile(requiredPermission?: Permissio
   const userId = cookieStore.get("fleetcav_user_id")?.value;
 
   if (isTestSessionEnabled() && cookieStore.get(testSessionCookie)?.value === testSessionValue) {
+    const permissions: PermissionRole[] = ["admin", "dispatcher", "viewer"];
+    if (requiredPermission && !permissions.includes(requiredPermission)) redirect("/login?permissionDenied=" + requiredPermission);
     return {
       id: "test-preview-user",
-      permissions: ["admin", "dispatcher", "viewer"] as PermissionRole[],
+      isDemo: true,
+      permissions,
       role: "admin" as PermissionRole,
     };
   }
@@ -51,7 +54,9 @@ export async function requireAuthenticatedProfile(requiredPermission?: Permissio
   const sessionPermissions = permissionsCookie
     ? parseSerializedPermissions(permissionsCookie.value)
     : grantedPermissions;
-  const activePermissions = sessionPermissions.length ? sessionPermissions : grantedPermissions;
+  const activePermissions = sessionPermissions.length
+    ? grantedPermissions.filter((permission) => sessionPermissions.includes(permission))
+    : grantedPermissions;
 
   if (requiredPermission) {
     if (!grantedPermissions.includes(requiredPermission) || !activePermissions.includes(requiredPermission)) {
@@ -61,6 +66,7 @@ export async function requireAuthenticatedProfile(requiredPermission?: Permissio
 
   return {
     ...profile,
+    isDemo: false,
     permissions: activePermissions,
   };
 }

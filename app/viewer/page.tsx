@@ -1,3 +1,4 @@
+import { ViewerFleetOverview } from "@/components/role-dashboard/role-overviews";
 import { redirect } from "next/navigation";
 
 import { getDefaultShipmentCard } from "@/lib/supabase/fleet-data";
@@ -8,8 +9,8 @@ export default async function ViewerPage() {
   const shipment = await getDefaultShipmentCard();
 
   if (!shipment) {
-    redirect("/dispatcher/data");
+    return <ViewerFleetOverview selectedFleetId="" shipments={[]} />;
   }
 
-  redirect(`/viewer/fleet/${shipment.fleetId}`);
+  redirect(`/viewer/fleet/${encodeURIComponent(shipment.fleetId)}`);
 }

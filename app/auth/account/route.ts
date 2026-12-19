@@ -1,3 +1,5 @@
+import { testLoginEmail, testSessionCookie } from "@/lib/auth/test-session";
+import { isDemoSession } from "@/lib/auth/demo-session";
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "crypto";
 import { cookies } from "next/headers";
@@ -19,6 +21,7 @@ import {
 type AccountMode = "login" | "register";
 
 const authCookieNames = [
+  testSessionCookie,
   "fleetcav_access_token",
   "fleetcav_permission_requests",
   "fleetcav_refresh_token",
@@ -28,6 +31,9 @@ const authCookieNames = [
 ];
 
 export async function GET() {
+  if (await isDemoSession()) {
+    return NextResponse.json({ ok: true, email: testLoginEmail, fullName: "Demo", permissions: ["admin", "dispatcher", "viewer"], role: "admin" });
+  }
   const cookieStore = await cookies();
   const accessToken = cookieStore.get("fleetcav_access_token")?.value;
   const userId = cookieStore.get("fleetcav_user_id")?.value;
@@ -44,7 +50,7 @@ export async function GET() {
 
   const { data, error } = await supabase.auth.getUser(accessToken);
 
-  if (error || !data.user) {
+  if (error || !data.user || data.user.id !== userId) {
     return NextResponse.json({ error: "Unable to verify this account session." }, { status: 401 });
   }
 
@@ -64,6 +70,18 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.email !== "string" || typeof body.password !== "string" ||
+      (body.mode !== undefined && body.mode !== "login" && body.mode !== "register")) {
+    return NextResponse.json({ error: "Invalid account request." }, { status: 400 });
+  }
+  const mode: AccountMode = body.mode ?? "login";
+  const email = body.email.trim().toLowerCase();
+  const password = body.password;
+  if (!/^[^\s@]+@[^\s@]+$/.test(email) || !password) {
+    return NextResponse.json({ error: "A valid email and password are required." }, { status: 400 });
+  }
+
   const supabase = createSupabaseAuthClient();
 
   if (!supabase) {
@@ -72,22 +90,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Supabase authentication is not configured." }, { status: 500 });
   }
 
-  const body = (await request.json()) as {
-    email?: string;
-    mode?: AccountMode;
-    password?: string;
-    requestedPermissions?: unknown;
-  };
-  const mode = body.mode === "register" ? "register" : "login";
-  const email = body.email?.trim().toLowerCase() ?? "";
-  const password = body.password ?? "";
   const requestedPermissions = mode === "register"
     ? normalizePermissions(body.requestedPermissions).filter((permission) => !isPermissionDisabled(permission))
     : [];
-
-  if (!email || !password) {
-    return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
-  }
 
   if (mode === "register" && !requestedPermissions.length) {
     return NextResponse.json({ error: "Select at least one workspace permission." }, { status: 400 });
@@ -139,6 +144,7 @@ export async function POST(request: NextRequest) {
     role: profileRole,
   });
 
+  response.cookies.delete(testSessionCookie);
   setAuthCookies(response, {
     accessToken: data.session.access_token,
     expiresIn: data.session.expires_in,
@@ -152,6 +158,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH() {
+  if (await isDemoSession()) return NextResponse.json({ error: "Demo is read-only." }, { status: 403 });
   const cookieStore = await cookies();
   const accessToken = cookieStore.get("fleetcav_access_token")?.value;
   const supabase = createSupabaseAuthClient();

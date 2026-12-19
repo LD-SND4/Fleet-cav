@@ -8,6 +8,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <RoleLayoutShell
+      isDemo={profile.isDemo}
       roleKey="admin"
       descriptionKey="adminHome"
       navItems={[

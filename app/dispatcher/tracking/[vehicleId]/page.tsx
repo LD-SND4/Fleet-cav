@@ -1,6 +1,6 @@
-import { FleetDashboardShell } from "@/components/fleet-dashboard/shell";
+import { ShipmentBrowser } from "@/components/fleet-dashboard/shell";
 import { requireAuthenticatedProfile } from "@/lib/auth/require-authenticated-profile";
-import { getShipmentCardByVehicleId, getShipmentCards } from "@/lib/supabase/fleet-data";
+import { getShipmentCards, toVehicleSlug } from "@/lib/supabase/fleet-data";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +10,9 @@ export default async function DispatcherVehicleTrackingPage({
   params: Promise<{ vehicleId: string }>;
 }) {
   const { vehicleId } = await params;
-  const [profile, shipment, shipments] = await Promise.all([
-    requireAuthenticatedProfile("dispatcher"),
-    getShipmentCardByVehicleId(vehicleId),
-    getShipmentCards(),
-  ]);
+  await requireAuthenticatedProfile("dispatcher");
+  const shipments = await getShipmentCards();
 
-  return <FleetDashboardShell selectedShipment={shipment} shipments={shipments} workspacePermissions={profile.permissions} />;
+  const shipment = shipments.find((card) => toVehicleSlug(card.id) === vehicleId.toLowerCase()) ?? null;
+  return <ShipmentBrowser selectedShipment={shipment} shipments={shipments} />;
 }

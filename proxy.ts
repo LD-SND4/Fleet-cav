@@ -4,31 +4,9 @@ import { getPermissionForPath, parseSerializedPermissions } from "@/lib/auth/per
 import { isTestSessionEnabled, testSessionCookie, testSessionValue } from "@/lib/auth/test-session";
 
 const protectedPrefixes = ["/admin", "/dispatcher", "/driver", "/viewer"];
-const authCookieNames = [
-  "fleetcav_access_token",
-  "fleetcav_permission_requests",
-  "fleetcav_refresh_token",
-  "fleetcav_permissions",
-  "fleetcav_role",
-  "fleetcav_user_id",
-  testSessionCookie,
-];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  if (pathname === "/login") {
-    const response = NextResponse.next();
-
-    authCookieNames.forEach((cookieName) => {
-      response.cookies.set(cookieName, "", {
-        maxAge: 0,
-        path: "/",
-      });
-    });
-
-    return response;
-  }
 
   const protectedRoute = protectedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
@@ -69,5 +47,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/admin/:path*", "/dispatcher/:path*", "/driver/:path*", "/viewer/:path*"],
+  matcher: ["/admin/:path*", "/dispatcher/:path*", "/driver/:path*", "/viewer/:path*"],
 };

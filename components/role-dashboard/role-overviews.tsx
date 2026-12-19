@@ -1,623 +1,140 @@
 "use client";
 
-import Link from "next/link";
-import { useMemo, useState } from "react";
+import { routeEndpoints } from "@/components/fleet-dashboard/data";
 
-import { CurrentLocationMap } from "@/components/map/current-location-map";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
+import {
+  faBox, faCalculator, faChevronRight, faClock, faGasPump, faMagnifyingGlass,
+  faRoute, faTruck, faXmark, faWeightHanging, faBoxesStacked,
+} from "@fortawesome/free-solid-svg-icons";
+
 import { useLanguage } from "@/components/language-provider";
+import { Status, states } from "@/components/fleet-dashboard/status";
+import { ShipmentBrowser } from "@/components/fleet-dashboard/shell";
 import type { ShipmentCard } from "@/components/fleet-dashboard/types";
 import languages from "@/locales/languages.json";
+import { TripCostEstimator } from "./trip-cost-estimator";
 
-type RoleDashboardContent = typeof languages.en.roleDashboard;
+type Props = { shipments: ShipmentCard[] };
 
-function getLocalizedStatus(status: string, content: RoleDashboardContent) {
-  if (status === "On Route") {
-    return content.status.onRoute;
-  }
-
-  if (status === "Waiting") {
-    return content.status.waiting;
-  }
-
-  if (status === "Inactive") {
-    return content.status.inactive;
-  }
-
-  return status;
+export function AdminOverview(props: Props) {
+  return <Operations {...props} admin />;
 }
 
-function getLocalizedRouteName(routeName: string, languageKey: keyof typeof languages) {
-  return languageKey === "es" ? routeName.replace(" to ", " a ") : routeName;
+export function DispatcherOverview(props: Props) {
+  return <Operations {...props} />;
 }
 
-function getAdminDeliveryStatus(shipment: ShipmentCard, index: number, languageKey: keyof typeof languages) {
-  const labels = {
-    en: {
-      delivered: "Already delivered",
-      dispatcherHalt: "On halt - dispatcher order",
-      driverHalt: "On halt - driver requested",
-      ongoing: "Ongoing",
-      prepared: "Being prepared",
-      stopped: "Stopped",
-    },
-    es: {
-      delivered: "Ya entregado",
-      dispatcherHalt: "En pausa - orden del despachador",
-      driverHalt: "En pausa - solicitado por conductor",
-      ongoing: "En curso",
-      prepared: "En preparacion",
-      stopped: "Detenido",
-    },
-  }[languageKey];
-
-  if (shipment.status === "On Route") {
-    return { label: labels.ongoing, tone: "green" };
-  }
-
-  if (shipment.status === "Waiting") {
-    return { label: labels.prepared, tone: "yellow" };
-  }
-
-  if (shipment.deliveriesToday > 0 && !shipment.active) {
-    return { label: labels.delivered, tone: "blue" };
-  }
-
-  if (index % 3 === 0) {
-    return { label: labels.driverHalt, tone: "pink" };
-  }
-
-  if (index % 3 === 1) {
-    return { label: labels.dispatcherHalt, tone: "pink" };
-  }
-
-  return { label: labels.stopped, tone: "red" };
-}
-
-function getStatusToneClass(tone: string) {
-  if (tone === "green") {
-    return "bg-[#eef9f1] text-[#2d8f4d]";
-  }
-
-  if (tone === "yellow") {
-    return "bg-[#fff8df] text-[#a17212]";
-  }
-
-  if (tone === "blue") {
-    return "bg-[#edf5ff] text-[#2d6ea3]";
-  }
-
-  if (tone === "pink") {
-    return "bg-[#fff2f5] text-[#d9546d]";
-  }
-
-  return "bg-[#f4f2f3] text-[#6f6878]";
-}
-
-function toVehicleSlug(vehicleId: string) {
-  return vehicleId.toLowerCase();
-}
-
-function ActionCard({
-  label,
-  value,
-  href,
-  action,
-  status,
-}: {
-  label: string;
-  value: string;
-  href: string;
-  action?: string;
-  status?: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="group rounded-lg border border-[#dfe3ea] bg-white p-5 shadow-[0_12px_32px_rgba(32,35,42,0.04)] transition hover:-translate-y-0.5 hover:border-[#ef667c] hover:shadow-[0_18px_44px_rgba(239,102,124,0.14)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ef667c]"
-    >
-      <span className="flex items-start justify-between gap-3">
-        <span className="text-sm font-semibold uppercase text-[#6d7685]">{label}</span>
-        {status ? (
-          <span className="rounded-full bg-[#eef9f1] px-3 py-1 text-sm font-semibold text-[#2d8f4d]">
-            {status}
-          </span>
-        ) : null}
-      </span>
-      <span className="mt-3 block text-3xl font-semibold text-[#20232a]">{value}</span>
-      {action ? (
-        <span className="mt-6 inline-flex rounded-lg bg-[#fff2f5] px-3 py-2 text-sm font-semibold text-[#d9546d] transition group-hover:bg-[#ef667c] group-hover:text-white">
-          {action}
-        </span>
-      ) : null}
-    </Link>
+function Operations({ shipments, admin = false }: Props & { admin?: boolean }) {
+  const { languageKey } = useLanguage();
+  const es = languageKey === "es";
+  const locale = es ? "es-VE" : "en-US";
+  const labels = languages[languageKey].roleDashboard.status;
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const onRoad = shipments.filter(item => item.status === "On Route");
+  const initial = onRoad[0] ?? shipments[0];
+  const sum = (key: "fuelCostUsd" | "weightKg" | "deliveriesToday") =>
+    shipments.reduce((total, shipment) => total + shipment[key], 0);
+  const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 });
+  const metrics = [
+    { icon: faTruck, color: "bg-blue-50 text-blue-700", name: es ? "Envíos" : "Shipments", value: shipments.length },
+    { icon: faRoute, color: "bg-emerald-50 text-emerald-700", name: labels.onRoute, value: onRoad.length },
+    admin
+      ? { icon: faWeightHanging, color: "bg-violet-50 text-violet-700", name: es ? "Peso total" : "Total weight", value: number(sum("weightKg")), unit: "kg" }
+      : { icon: faClock, color: "bg-amber-50 text-amber-700", name: labels.waiting, value: shipments.filter(item => item.status === "Waiting").length },
+    admin
+      ? { icon: faGasPump, color: "bg-rose-50 text-rose-700", name: es ? "Combustible" : "Fuel spend", value: number(sum("fuelCostUsd")), unit: "USD" }
+      : { icon: faBoxesStacked, color: "bg-violet-50 text-violet-700", name: es ? "Entregas de hoy" : "Deliveries today", value: sum("deliveriesToday") },
+  ];
+  const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const search = normalize(query);
+  const results = shipments.filter(item =>
+    (!filter || item.status === filter) &&
+    normalize([item.id, item.fleetId, item.fleetLabel, item.driverName, item.routeName, ...item.stops, item.cargoSummary].join(" ")).includes(search)
   );
-}
+  const placeholder = es ? "Buscar ruta, conductor o carga" : "Search routes, drivers or cargo";
+  const all = es ? "Todos los estados" : "All statuses";
+  const reset = () => { setFilter(""); setQuery(""); };
 
-function RouteActionCard({
-  shipment,
-  action,
-  className = "",
-  status,
-  routeName,
-  href = `/dispatcher/tracking/${toVehicleSlug(shipment.id)}`,
-}: {
-  shipment: ShipmentCard;
-  action: string;
-  className?: string;
-  status: string;
-  routeName: string;
-  href?: string;
-}) {
   return (
-    <Link
-      href={href}
-      className={[
-        "group flex h-full min-h-48 flex-col justify-between rounded-lg border border-[#dfe3ea] bg-white p-5 shadow-[0_12px_32px_rgba(32,35,42,0.04)] transition hover:-translate-y-0.5 hover:border-[#ef667c] hover:shadow-[0_18px_44px_rgba(239,102,124,0.14)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ef667c]",
-        className,
-      ].join(" ")}
-    >
-      <div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold uppercase text-[#6d7685]">{shipment.fleetId}</p>
-            <h2 className="mt-1 text-2xl font-semibold text-[#20232a]">{shipment.fleetLabel}</h2>
+    <div className="space-y-5 text-[#142238]">
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {metrics.map(metric => (
+          <div key={metric.name} className="flex flex-col justify-between gap-1 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row-reverse sm:items-center sm:p-5">
+            <dt className="flex items-center gap-2 text-xs font-medium text-slate-600 sm:text-sm">
+              <span className={"grid size-7 shrink-0 place-items-center rounded-lg sm:size-11 " + metric.color}><Icon icon={metric.icon} aria-hidden /></span>
+              <span className="sm:sr-only">{metric.name}</span>
+            </dt>
+            <dd className="break-words text-2xl font-semibold tracking-tight tabular-nums">
+              <span aria-hidden className="mb-1 hidden text-sm font-medium tracking-normal text-slate-600 sm:block">{metric.name}</span>
+              {metric.value} <span className="text-sm font-medium text-slate-500">{metric.unit}</span>
+            </dd>
           </div>
-          <span className="rounded-full bg-[#eef9f1] px-3 py-1 text-sm font-semibold text-[#2d8f4d]">
-            {status}
-          </span>
-        </div>
-        <div className="mt-6 rounded-lg bg-[#f8f7fb] px-4 py-3 text-sm font-semibold text-[#6d7685]">
-          {routeName}
-        </div>
-      </div>
-      <span className="mt-5 inline-flex rounded-lg bg-[#fff2f5] px-3 py-2 text-sm font-semibold text-[#d9546d] transition group-hover:bg-[#ef667c] group-hover:text-white">
-        {action}
-      </span>
-    </Link>
-  );
-}
-
-function AdminDeliveryRow({
-  shipment,
-  index,
-  languageKey,
-  openLabel,
-}: {
-  shipment: ShipmentCard;
-  index: number;
-  languageKey: keyof typeof languages;
-  openLabel: string;
-}) {
-  const deliveryStatus = getAdminDeliveryStatus(shipment, index, languageKey);
-  const labels = {
-    en: {
-      cargo: "Cargo",
-      deliveries: "Deliveries",
-      driver: "Driver",
-      eta: "ETA",
-      fleet: "Fleet",
-      route: "Route",
-      stops: "Stops",
-      weight: "Weight",
-    },
-    es: {
-      cargo: "Carga",
-      deliveries: "Entregas",
-      driver: "Conductor",
-      eta: "ETA",
-      fleet: "Flota",
-      route: "Ruta",
-      stops: "Paradas",
-      weight: "Peso",
-    },
-  }[languageKey];
-
-  return (
-    <article className="rounded-lg border border-[#dfe3ea] bg-white p-5 shadow-[0_12px_32px_rgba(32,35,42,0.04)]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold uppercase text-[#6d7685]">{labels.fleet} {shipment.fleetId}</p>
-          <h2 className="mt-1 text-2xl font-semibold text-[#20232a]">{shipment.fleetLabel}</h2>
-        </div>
-        <span className={["rounded-full px-3 py-1 text-sm font-semibold", getStatusToneClass(deliveryStatus.tone)].join(" ")}>
-          {deliveryStatus.label}
-        </span>
-      </div>
-
-      <dl className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg bg-[#f8f7fb] px-4 py-3">
-          <dt className="text-xs font-semibold uppercase text-[#8a8393]">{labels.route}</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#394150]">{getLocalizedRouteName(shipment.routeName, languageKey)}</dd>
-        </div>
-        <div className="rounded-lg bg-[#f8f7fb] px-4 py-3">
-          <dt className="text-xs font-semibold uppercase text-[#8a8393]">{labels.driver}</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#394150]">{shipment.driverName}</dd>
-        </div>
-        <div className="rounded-lg bg-[#f8f7fb] px-4 py-3">
-          <dt className="text-xs font-semibold uppercase text-[#8a8393]">{labels.eta}</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#394150]">{shipment.eta}</dd>
-        </div>
-        <div className="rounded-lg bg-[#f8f7fb] px-4 py-3">
-          <dt className="text-xs font-semibold uppercase text-[#8a8393]">{labels.stops}</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#394150]">{shipment.stops.length}</dd>
-        </div>
-      </dl>
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#ece8f1] pt-5">
-        <p className="max-w-2xl text-sm leading-6 text-[#6d7685]">
-          <span className="font-semibold text-[#394150]">{labels.cargo}:</span> {shipment.cargoSummary || "--"}
-          <span className="mx-2 text-[#c7bfcc]">/</span>
-          <span className="font-semibold text-[#394150]">{labels.weight}:</span> {shipment.weightKg.toLocaleString()} kg
-          <span className="mx-2 text-[#c7bfcc]">/</span>
-          <span className="font-semibold text-[#394150]">{labels.deliveries}:</span> {shipment.deliveriesToday}
-        </p>
-        <Link
-          className="inline-flex rounded-lg bg-[#fff2f5] px-3 py-2 text-sm font-semibold text-[#d9546d] transition hover:bg-[#ef667c] hover:text-white"
-          href={`/dispatcher/tracking/${toVehicleSlug(shipment.id)}`}
-        >
-          {openLabel}
-        </Link>
-      </div>
-    </article>
-  );
-}
-
-function RouteMapSection({
-  className = "",
-  latitude,
-  longitude,
-  mapLabel,
-  routeName,
-  status,
-}: {
-  className?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  mapLabel: string;
-  routeName: string;
-  status: string;
-}) {
-  return (
-    <section className="w-full overflow-hidden rounded-lg border border-[#dfe3ea] bg-white shadow-[0_12px_32px_rgba(32,35,42,0.04)]">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-5">
-        <div>
-          <p className="text-sm font-semibold uppercase text-[#6d7685]">{mapLabel}</p>
-          <h2 className="mt-1 text-2xl font-semibold text-[#20232a]">{routeName}</h2>
-        </div>
-        <span className="rounded-full bg-[#eef9f1] px-3 py-1 text-sm font-semibold text-[#2d8f4d]">
-          {status}
-        </span>
-      </div>
-      <CurrentLocationMap
-        className={["rounded-none border-0 border-t border-[#ece8f1]", className].join(" ")}
-        latitude={latitude}
-        longitude={longitude}
-      />
-    </section>
-  );
-}
-
-function RouteMapFleetGrid({
-  children,
-  latitude,
-  longitude,
-  mapClassName = "",
-  mapLabel,
-  routeName,
-  status,
-}: {
-  children: React.ReactNode;
-  latitude?: number | null;
-  longitude?: number | null;
-  mapClassName?: string;
-  mapLabel: string;
-  routeName: string;
-  status: string;
-}) {
-  return (
-    <section className="grid w-full max-w-[1266px] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-stretch">
-      <RouteMapSection
-        className={mapClassName}
-        latitude={latitude}
-        longitude={longitude}
-        mapLabel={mapLabel}
-        routeName={routeName}
-        status={status}
-      />
-      <div className="min-w-0">{children}</div>
-    </section>
-  );
-}
-
-function EmptyFleetState({
-  actionLabel,
-  description,
-  eyebrow,
-  title,
-}: {
-  actionLabel: string;
-  description: string;
-  eyebrow: string;
-  title: string;
-}) {
-  return (
-    <section className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
-      <div className="rounded-lg border border-[#dfe3ea] bg-white p-6 shadow-[0_12px_32px_rgba(32,35,42,0.04)]">
-        <p className="text-sm font-semibold uppercase text-[#6d7685]">{eyebrow}</p>
-        <h2 className="mt-2 text-3xl font-semibold text-[#20232a]">{title}</h2>
-        <p className="mt-3 text-[#6d7685]">{description}</p>
-        <Link
-          className="mt-6 inline-flex rounded-lg bg-[#ef667c] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(239,102,124,0.22)] transition hover:bg-[#e75970]"
-          href="/dispatcher/data"
-        >
-          {actionLabel}
-        </Link>
-      </div>
-      <CurrentLocationMap />
-    </section>
-  );
-}
-
-export function AdminOverview({ shipments }: { shipments: ShipmentCard[] }) {
-  const { languageKey } = useLanguage();
-  const content = languages[languageKey].roleDashboard;
-  const overview = content.overviews;
-  const emptyStates = content.emptyStates;
-  if (!shipments.length) {
-    return (
-      <EmptyFleetState
-        actionLabel={emptyStates.adminNoData.action}
-        description={emptyStates.adminNoData.description}
-        eyebrow={emptyStates.eyebrow}
-        title={emptyStates.adminNoData.title}
-      />
-    );
-  }
-
-  const totalDeliveries = shipments.reduce((sum, item) => sum + item.deliveriesToday, 0);
-  const totalFuelCost = shipments.reduce((sum, item) => sum + item.fuelCostUsd, 0);
-  const totalWeight = shipments.reduce((sum, item) => sum + item.weightKg, 0);
-  const defaultShipment = shipments.find((shipment) => shipment.active) ?? shipments[0];
-  const defaultTrackingHref = `/dispatcher/tracking/${toVehicleSlug(defaultShipment.id)}`;
-
-  return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-3xl border border-[#dfe3ea] bg-white p-6 shadow-[0_12px_32px_rgba(32,35,42,0.04)] md:flex-row md:items-center md:justify-between">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#8a8393]">{overview.admin.addRouteLabel}</p>
-          <h2 className="mt-2 text-3xl font-semibold text-[#20232a]">{overview.admin.addRouteTitle}</h2>
-        </div>
-        <Link
-          href="/dispatcher/data"
-          className="inline-flex items-center justify-center rounded-full bg-[#ef667c] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(239,102,124,0.22)] transition hover:bg-[#e75970]"
-        >
-          {overview.admin.addRouteCta}
-        </Link>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <ActionCard label={overview.admin.activeRoutes} value={String(shipments.length)} href={defaultTrackingHref} action={overview.admin.openTracking} />
-        <ActionCard label={overview.admin.deliveries} value={String(totalDeliveries)} href="/dispatcher" action={overview.admin.openDispatch} />
-        <ActionCard label={overview.admin.cargoWeight} value={`${totalWeight.toLocaleString()} ${content.units.kilograms}`} href="/viewer" action={overview.admin.openViewer} />
-        <ActionCard label={overview.admin.fuelCost} value={`$${totalFuelCost}`} href="/admin" action={overview.admin.review} />
-      </div>
-      <div className="space-y-4">
-        {shipments.map((shipment, index) => (
-          <AdminDeliveryRow
-            index={index}
-            key={shipment.id}
-            languageKey={languageKey}
-            openLabel={overview.common.openRoute}
-            shipment={shipment}
-          />
         ))}
-      </div>
-    </section>
-  );
-}
-
-export function DispatcherOverview({ shipments }: { shipments: ShipmentCard[] }) {
-  const { languageKey } = useLanguage();
-  const content = languages[languageKey].roleDashboard;
-  const overview = content.overviews;
-  const emptyStates = content.emptyStates;
-  const defaultShipment = shipments.find((shipment) => shipment.active) ?? shipments[0];
-
-  if (!defaultShipment) {
-    return (
-      <EmptyFleetState
-        actionLabel={emptyStates.dispatcherStart.action}
-        description={emptyStates.dispatcherStart.description}
-        eyebrow={emptyStates.eyebrow}
-        title={emptyStates.dispatcherStart.title}
-      />
-    );
-  }
-
-  const defaultTrackingHref = `/dispatcher/tracking/${toVehicleSlug(defaultShipment.id)}`;
-
-  return (
-    <section className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <ActionCard label={overview.dispatcher.routeBuilder} value={overview.dispatcher.ready} href="/dispatcher/requests" action={overview.dispatcher.startRequest} />
-        <ActionCard label={overview.dispatcher.drivers} value="6" href={defaultTrackingHref} action={overview.dispatcher.assign} />
-        <ActionCard label={overview.dispatcher.reports} value={overview.dispatcher.emailSheet} href="/dispatcher/requests" action={overview.dispatcher.prepare} />
-      </div>
-      <RouteMapFleetGrid
-        mapLabel={overview.common.map}
-        routeName={getLocalizedRouteName(defaultShipment.routeName, languageKey)}
-        status={getLocalizedStatus(defaultShipment.status, content)}
-      >
-        <RouteActionCard
-          action={overview.common.openRoute}
-          routeName={getLocalizedRouteName(defaultShipment.routeName, languageKey)}
-          shipment={defaultShipment}
-          status={getLocalizedStatus(defaultShipment.status, content)}
-        />
-      </RouteMapFleetGrid>
-    </section>
-  );
-}
-
-export function DriverOverview({ shipment }: { shipment: ShipmentCard | null }) {
-  const { languageKey } = useLanguage();
-  const content = languages[languageKey].roleDashboard;
-  const overview = content.overviews;
-  const emptyStates = content.emptyStates;
-
-  if (!shipment) {
-    return (
-      <EmptyFleetState
-        actionLabel={emptyStates.driverNoRoute.action}
-        description={emptyStates.driverNoRoute.description}
-        eyebrow={emptyStates.eyebrow}
-        title={emptyStates.driverNoRoute.title}
-      />
-    );
-  }
-
-  const driverHref = "/driver";
-  const shipmentStatus = getLocalizedStatus(shipment.status, content);
-  const routeName = getLocalizedRouteName(shipment.routeName, languageKey);
-
-  return (
-    <section className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <ActionCard label={overview.driver.distance} value={`${shipment.distanceKm} km`} href={driverHref} action={overview.common.openRoute} status={shipmentStatus} />
-        <ActionCard label={overview.driver.routeTime} value={shipment.timeLeft} href={driverHref} action={overview.driver.openEta} />
-        <ActionCard label={overview.driver.stops} value={String(shipment.stops.length)} href={driverHref} action={overview.driver.openStops} />
-      </div>
-      <RouteMapFleetGrid mapLabel={overview.common.map} routeName={routeName} status={shipmentStatus}>
-        <RouteActionCard action={overview.common.openRoute} routeName={routeName} shipment={shipment} status={shipmentStatus} href={driverHref} />
-      </RouteMapFleetGrid>
-      <button className="rounded-lg bg-[#ef667c] px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_32px_rgba(239,102,124,0.22)] transition hover:bg-[#e75970]" type="button">
-        {overview.driver.emergencyStopAlert}
-      </button>
-    </section>
-  );
-}
-
-export function ViewerFleetOverview({
-  selectedFleetId,
-  shipments,
-}: {
-  selectedFleetId: string;
-  shipments: ShipmentCard[];
-}) {
-  const { languageKey } = useLanguage();
-  const content = languages[languageKey].roleDashboard;
-  const overview = content.overviews;
-  const emptyStates = content.emptyStates;
-  const [selectedId, setSelectedId] = useState(selectedFleetId);
-  const shipment = useMemo(
-    () => shipments.find((item) => item.fleetId.toLowerCase() === selectedId.toLowerCase()) ?? shipments[0] ?? null,
-    [selectedId, shipments],
-  );
-
-  if (!shipment) {
-    return (
-      <EmptyFleetState
-        actionLabel={emptyStates.viewerFleetNotFound.action}
-        description={emptyStates.viewerFleetNotFound.description}
-        eyebrow={emptyStates.eyebrow}
-        title={emptyStates.viewerFleetNotFound.title}
-      />
-    );
-  }
-
-  const viewerHref = `/viewer/fleet/${shipment.fleetId}`;
-  const shipmentStatus = getLocalizedStatus(shipment.status, content);
-  const routeName = getLocalizedRouteName(shipment.routeName, languageKey);
-
-  return (
-    <section className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <ActionCard label={overview.viewer.fleetId} value={shipment.fleetId} href={viewerHref} action={overview.viewer.openFleet} status={shipmentStatus} />
-        <ActionCard label={overview.viewer.deliveryTime} value={shipment.timeLeft} href={viewerHref} />
-        <ActionCard label={overview.viewer.cargo} value={`${shipment.weightKg.toLocaleString()} ${content.units.kilograms}`} href={viewerHref} />
-      </div>
-      <RouteMapFleetGrid
-        mapClassName="h-[400px] max-h-[400px] w-full max-w-none aspect-auto"
-        latitude={shipment.currentLatitude}
-        longitude={shipment.currentLongitude}
-        mapLabel={overview.common.map}
-        routeName={routeName}
-        status={shipmentStatus}
-      >
-        <FleetListPanel
-          activeFleetId={shipment.fleetId}
-          languageKey={languageKey}
-          onSelectFleet={setSelectedId}
-          openLabel={overview.viewer.openFleet}
-          shipments={shipments}
-        />
-      </RouteMapFleetGrid>
-    </section>
-  );
-}
-
-function FleetListPanel({
-  activeFleetId,
-  languageKey,
-  onSelectFleet,
-  openLabel,
-  shipments,
-}: {
-  activeFleetId: string;
-  languageKey: keyof typeof languages;
-  onSelectFleet: (fleetId: string) => void;
-  openLabel: string;
-  shipments: ShipmentCard[];
-}) {
-  const content = languages[languageKey].roleDashboard;
-  const labels = languageKey === "es"
-    ? { title: "Flotas actuales", route: "Ruta", load: "Carga" }
-    : { title: "Current fleets", route: "Route", load: "Load" };
-
-  return (
-    <section className="h-[400px] overflow-hidden rounded-lg border border-[#dfe3ea] bg-white shadow-[0_12px_32px_rgba(32,35,42,0.04)]">
-      <div className="border-b border-[#ece8f1] px-5 py-4">
-        <p className="text-sm font-semibold uppercase text-[#6d7685]">{labels.title}</p>
-      </div>
-      <div className="h-[calc(400px-4.5rem)] overflow-y-auto p-3">
-        <div className="grid gap-3">
-          {shipments.map((shipment) => {
-            const active = shipment.fleetId === activeFleetId;
-            const status = getLocalizedStatus(shipment.status, content);
-
-            return (
-              <button
-                className={[
-                  "w-full rounded-lg border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ef667c]",
-                  active
-                    ? "border-[#ef667c] bg-[#fff2f5] shadow-[0_12px_28px_rgba(239,102,124,0.12)]"
-                    : "border-[#ece8f1] bg-white hover:border-[#ef667c]",
-                ].join(" ")}
-                key={shipment.id}
-                onClick={() => onSelectFleet(shipment.fleetId)}
-                type="button"
-              >
-                <span className="flex items-start justify-between gap-3">
-                  <span>
-                    <span className="block text-xs font-semibold uppercase text-[#6d7685]">{shipment.fleetId}</span>
-                    <span className="mt-1 block text-lg font-semibold text-[#20232a]">{shipment.fleetLabel}</span>
-                  </span>
-                  <span className={["rounded-full px-3 py-1 text-xs font-semibold", getStatusToneClass(shipment.status === "On Route" ? "green" : shipment.status === "Waiting" ? "yellow" : "red")].join(" ")}>
-                    {status}
-                  </span>
-                </span>
-                <span className="mt-3 grid gap-2 text-sm font-semibold text-[#6d7685] sm:grid-cols-2">
-                  <span className="rounded-lg bg-[#f8f7fb] px-3 py-2">{labels.route}: {getLocalizedRouteName(shipment.routeName, languageKey)}</span>
-                  <span className="rounded-lg bg-[#f8f7fb] px-3 py-2">{labels.load}: {shipment.weightKg.toLocaleString()} {content.units.kilograms}</span>
-                </span>
-                <span className="mt-3 inline-flex rounded-lg bg-[#fff2f5] px-3 py-2 text-sm font-semibold text-[#d9546d]">
-                  {openLabel}
-                </span>
-              </button>
-            );
-          })}
+      </dl>
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5 sm:px-6">
+          <h2 className="text-lg font-semibold">{es ? "Envíos de la flota" : "Fleet shipments"}</h2>
+          {initial && <>
+            <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-rose-700 px-3.5 text-sm font-semibold text-white hover:bg-rose-800" onClick={() => dialog.current?.showModal()}>
+              <Icon icon={faCalculator} /> {es ? "Estimar costo" : "Estimate cost"}
+            </button>
+            <dialog ref={dialog} aria-label={es ? "Estimar costo" : "Estimate cost"} className="m-auto max-h-[90dvh] w-[min(44rem,94vw)] rounded-2xl backdrop:bg-slate-950/50">
+              <button aria-label={es ? "Cerrar" : "Close"} className="absolute top-2 right-2 size-10 rounded-lg hover:bg-slate-100" onClick={() => dialog.current?.close()}><Icon icon={faXmark} /></button>
+              <TripCostEstimator shipments={shipments} initialShipment={initial} />
+            </dialog>
+          </>}
         </div>
-      </div>
-    </section>
+        <div className="flex flex-wrap gap-3 px-4 py-4 sm:px-6">
+          <label className="flex h-11 min-w-0 grow items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm text-slate-500 focus-within:ring-2 focus-within:ring-rose-600 sm:max-w-md">
+            <Icon icon={faMagnifyingGlass} />
+            <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label={placeholder} placeholder={placeholder} className="w-full min-w-0 text-slate-900 outline-none placeholder:text-slate-500" />
+          </label>
+          <select className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm" aria-label={all} value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">{all}</option>
+            {Object.entries(states).map(([key, state]) => <option key={key} value={key}>{labels[state.key]}</option>)}
+          </select>
+          <span role="status" className="ml-auto self-center text-sm text-slate-500">{results.length} {es ? "de" : "of"} {shipments.length}</span>
+        </div>
+        <div className="hidden grid-cols-[2fr_1fr_1fr_1fr_1fr_1rem] gap-4 border-t border-slate-200 bg-slate-50 px-6 py-3 text-xs font-semibold text-slate-600 lg:grid">
+          <span>{es ? "Ruta / Envío" : "Route / Shipment"}</span><span>{es ? "Conductor" : "Driver"}</span>
+          <span>{es ? "Estado" : "Status"}</span><span>{es ? "Distancia" : "Distance"}</span>
+          <span>{admin ? (es ? "Combustible" : "Fuel") : (es ? "Llegada" : "Arrival")}</span>
+        </div>
+        <ul>
+          {results.map(item => (
+            <li key={item.id} className="border-t border-slate-200">
+              <Link href={"/dispatcher/tracking/" + encodeURIComponent(item.id.toLowerCase())}
+                className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-4 text-sm hover:bg-slate-50 focus-visible:-outline-offset-2 sm:px-6 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_1rem] lg:gap-4">
+                <div className="min-w-0">
+                  <strong className="block break-words font-semibold group-hover:text-rose-700">{routeEndpoints(item)}</strong>
+                  <span className="mt-1 block break-words text-xs text-slate-500">{item.id} · {item.fleetLabel}</span>
+                </div>
+                <span className="break-words text-slate-600">{item.driverName}</span>
+                <div className="col-start-2 row-start-1 justify-self-end lg:col-auto lg:row-auto lg:justify-self-start"><Status status={item.status} /></div>
+                <span className="text-right text-slate-600 tabular-nums lg:text-left">{number(item.distanceKm)} km</span>
+                <span className="font-medium tabular-nums"><span className="lg:hidden">{admin ? "" : "ETA "}</span>{admin ? "USD " + number(item.fuelCostUsd) : item.eta}</span>
+                <Icon icon={faChevronRight} className="justify-self-end text-xs text-slate-400 group-hover:text-rose-700" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {!results.length && <div className="border-t border-slate-200 p-10 text-center text-slate-600">
+          <Icon icon={faBox} className="mb-3 text-2xl" />
+          <p>{es ? "No hay envíos para mostrar." : "No shipments to display."}</p>
+          {initial ? <button className="mt-3 text-rose-700 underline" onClick={reset}>{es ? "Limpiar filtros" : "Clear filters"}</button>
+            : <Link className="mt-3 block text-rose-700 underline" href="/dispatcher/data">{es ? "Gestionar flotas" : "Manage fleets"}</Link>}
+        </div>}
+      </section>
+    </div>
   );
+}
+
+export function ViewerFleetOverview({ selectedFleetId, shipments }: Props & { selectedFleetId: string }) {
+  const selected = shipments.find(item => item.fleetId.toLowerCase() === selectedFleetId.toLowerCase());
+  return <ShipmentBrowser viewer shipments={shipments} selectedShipment={selected ?? null} />;
 }
