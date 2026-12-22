@@ -1,10 +1,7 @@
 import { DispatcherRequestsOverview } from "@/components/role-dashboard/dispatcher-requests";
-import { requireAuthenticatedProfile } from "@/lib/auth/require-authenticated-profile";
+import { getRequestData } from "@/lib/requests/data";
 
 export default async function DispatcherRequestsPage() {
-  await requireAuthenticatedProfile("dispatcher");
-
-  return (
-    <DispatcherRequestsOverview />
-  );
+  const data = await getRequestData();
+  return <DispatcherRequestsOverview data={data} />;
 }

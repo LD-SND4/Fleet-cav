@@ -21,6 +21,16 @@ test("production login, permissions and sign-out with local Supabase responses",
     if (req.url.startsWith("/rest/v1/rpc/get_current_user_permissions")) {
       return res.end(JSON.stringify([{ user_id: user.id, role_name: "dispatcher" }]));
     }
+    if (req.url.startsWith("/rest/v1/shipments?")) {
+      return res.end(JSON.stringify([{ id: "TEST", created_at: new Date().toISOString(), status: "Waiting",
+        shipment_stops: [
+          {address:"End", stop_order:2, latitude:10.5, longitude:-67},
+          {address:"Start", stop_order:1, latitude:10, longitude:-66},
+        ] }]));
+    }
+    if (req.url.startsWith("/route/v1/driving/-66,10;-67,10.5?")) {
+      return res.end(JSON.stringify({ code: "Ok", routes: [{ geometry: "synthetic-test" }] }));
+    }
     res.end("[]");
   });
   mock.listen(0, "127.0.0.1");
@@ -29,7 +39,7 @@ test("production login, permissions and sign-out with local Supabase responses",
   const host = "http://127.0.0.1";
   const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3159"], {
     env: { ...process.env, NODE_ENV: "production", NEXT_PUBLIC_SUPABASE_URL: host + ":" + mock.address().port,
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local", SUPABASE_SECRET_KEY: "local" },
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local", SUPABASE_SECRET_KEY: "local", OSRM_BASE_URL: host + ":" + mock.address().port },
     windowsHide: true,
   });
   t.after(() => app.kill());
@@ -57,6 +67,9 @@ test("production login, permissions and sign-out with local Supabase responses",
   assert.equal((await (await request("/auth/account", { headers })).json()).role, "dispatcher");
   assert.equal((await request("/dispatcher", { headers })).status, 200);
   assert.equal((await request("/admin", { headers })).status, 307);
+  const route = await request("/api/road-route?shipment=TEST", { headers });
+  assert.equal((await route.json()).geometry, "synthetic-test");
+  assert.equal((await request("/api/road-route?shipment=UNKNOWN", { headers })).status, 404);
   const logout = await request("/auth/account", { method: "DELETE", headers });
   assert.match(logout.headers.getSetCookie().find(c => c.startsWith("fleetcav_access_token=")), /Max-Age=0/);
 });

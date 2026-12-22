@@ -1,17 +1,12 @@
-import { DispatcherRequestModule } from "@/components/role-dashboard/dispatcher-requests";
-import { requireAuthenticatedProfile } from "@/lib/auth/require-authenticated-profile";
+import { notFound } from "next/navigation";
+import DispatcherRequestsPage from "../page";
 
 export default async function DispatcherRequestModulePage({
   params,
 }: {
   params: Promise<{ module: string }>;
 }) {
-  const [{ module }] = await Promise.all([
-    params,
-    requireAuthenticatedProfile("dispatcher"),
-  ]);
-
-  return (
-    <DispatcherRequestModule moduleKey={module} />
-  );
+  const { module } = await params;
+  if (!["trucks", "cargos", "repair", "drivers", "reports"].includes(module)) notFound();
+  return <DispatcherRequestsPage />;
 }

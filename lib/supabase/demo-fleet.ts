@@ -69,6 +69,19 @@ export const demoFleets = demoShipments.map(({ fleetId, fleetLabel, routeName })
   id: fleetId, label: fleetLabel, route_name: routeName,
 }));
 
-export const demoDrivers = demoShipments.map(({ id, driverName }) => ({
-  id: `driver-${id}`, full_name: driverName, license_number: null, phone_number: null,
+export const demoDrivers = demoShipments.map(({ id, driverName }, index) => ({
+  id: `driver-${id}`, full_name: driverName, license_number: null, phone_number: syntheticPhone(index),
 }));
+
+export function syntheticPhone(index: number) {
+  return "+58 400 000 " + String(index + 1).padStart(4, "0");
+}
+
+export function getDemoShipments(now = Date.now()) {
+  return demoShipments.map((shipment, index) => ({
+    ...shipment,
+    createdAt: new Date(now - (index + 1) * 3600000).toISOString(),
+    startedAt: shipment.status === "Waiting" ? null : new Date(now - (index + 0.5) * 3600000).toISOString(),
+    deliveredAt: shipment.status === "Inactive" ? new Date(now).toISOString() : null,
+  }));
+}

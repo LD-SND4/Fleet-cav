@@ -1,8 +1,35 @@
+import type { RequestData } from "@/lib/requests/types";
+
+type DispatcherTable<Row, RequiredKeys extends keyof Row> = {
+  Row: Row;
+  Insert: Partial<Row> & Pick<Row, RequiredKeys>;
+  Update: Partial<Row>;
+  Relationships: [];
+};
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   public: {
     Tables: {
+      dispatcher_vehicles: DispatcherTable<RequestData["vehicles"][number], "id" | "label" | "status">;
+      dispatcher_driver_details: DispatcherTable<{
+        driver_id: string;
+        duty_status: RequestData["drivers"][number]["status"];
+        contract_type: RequestData["drivers"][number]["contract"];
+        employer: string | null;
+      }, "driver_id">;
+      maintenance_requests: DispatcherTable<{
+        id: string;
+        vehicle_id: string;
+        description: string;
+        cost_usd: number;
+        status: RequestData["maintenance"][number]["status"];
+        requested_at: string;
+        decided_at: string | null;
+        decided_by: string | null;
+        note: string | null;
+      }, "vehicle_id" | "description" | "cost_usd">;
       cargo_photos: {
         Row: {
           captured_time_text: string | null;

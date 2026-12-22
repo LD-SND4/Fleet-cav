@@ -2,7 +2,7 @@ import "server-only";
 
 import type { CargoPhoto, ShipmentCard } from "@/components/fleet-dashboard/types";
 
-import { demoDrivers, demoFleets, demoShipments } from "./demo-fleet";
+import { demoDrivers, demoFleets, getDemoShipments } from "./demo-fleet";
 import type { Database } from "./database.types";
 import { isDemoSession } from "@/lib/auth/demo-session";
 
@@ -77,8 +77,42 @@ const pocShipmentSelect = `
   shipment_stops ( address, stop_order, latitude, longitude, completed )
 `;
 
+type ServerClient = NonNullable<ReturnType<typeof createSupabaseServerClient>>;
+
+// Read through the last primary key, even when PostgREST caps pages below our limit.
+// A failed page invalidates the whole result so partial totals are never exported.
+export async function readAllPages<T extends { id: string }>(
+  query: (cursor?: string) => PromiseLike<{ data: T[] | null; error: unknown }>,
+) {
+  const rows: T[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const { data, error } = await query(cursor);
+    if (error || !data) return null;
+    if (!data.length) return rows;
+    const last = data[data.length - 1].id;
+    if (!last || last === cursor) return null;
+    rows.push(...data);
+    cursor = last;
+  }
+}
+
+export async function getReportShipments(client: ServerClient) {
+  const load = (fields: string) => readAllPages<ShipmentQueryRow>((cursor) => {
+    const page = client.from("shipments").select(fields).order("id").limit(500);
+    return (cursor ? page.gt("id", cursor) : page).returns<ShipmentQueryRow[]>();
+  });
+  const full = await load("started_at, delivered_at, " + baseShipmentSelect);
+  const rows = full ?? await load(baseShipmentSelect);
+  return {
+    shipments: (rows ?? []).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).map(mapShipmentRowToCard),
+    incompleteLoads: !rows,
+    missingEventDates: !full && !!rows,
+  };
+}
+
 export async function getShipmentCards(): Promise<ShipmentCard[]> {
-  if (await isDemoSession()) return demoShipments;
+  if (await isDemoSession()) return getDemoShipments();
 
   const supabase = createSupabaseServerClient();
 
@@ -299,6 +333,7 @@ function mapShipmentRowToCard(row: ShipmentQueryRow): ShipmentCard {
   return {
     active: row.is_active,
     averageSpeedKmh: row.average_speed_kmh,
+    createdAt: row.created_at,
     cargoSummary: row.cargo_summary ?? "",
     currentLatitude: row.current_latitude,
     currentLongitude: row.current_longitude,

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap } from "leaflet";
+import { drawRoad, getRoad } from "./road-layer";
 import { useLanguage } from "@/components/language-provider";
 import type { ShipmentCard } from "@/components/fleet-dashboard/types";
 
@@ -12,11 +13,12 @@ function valid(point: Point | null | undefined): point is Point {
     Math.abs(point[0]) <= 90 && Math.abs(point[1]) <= 180;
 }
 
-export function RouteMap({ shipment }: { shipment: ShipmentCard }) {
+export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCard; expanded?: boolean }) {
   const es = useLanguage().languageKey === "es";
   const container = useRef<HTMLDivElement>(null);
   const reset = useRef<() => void>(() => {});
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [road, setRoad] = useState<"loading" | "ready" | "missing">("loading");
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const { currentLatitude, currentLongitude, stopCoordinates, stops } = shipment;
   const hasRoute = stops.length > 1 && stops.every((_, i) => valid(stopCoordinates?.[i]));
@@ -26,6 +28,7 @@ export function RouteMap({ shipment }: { shipment: ShipmentCard }) {
   useEffect(() => {
     const element = container.current;
     if (!element || !hasPoints) return;
+    const controller = new AbortController();
     let disposed = false;
     let map: LeafletMap | undefined;
     let observer: ResizeObserver | undefined;
@@ -49,31 +52,8 @@ export function RouteMap({ shipment }: { shipment: ShipmentCard }) {
 
       const points = stops.map((_, index) => stopCoordinates?.[index] ?? null);
       const bounds = L.latLngBounds(points.filter(valid));
-      const arrows = L.layerGroup().addTo(view);
-      function direction() {
-        arrows.clearLayers();
-        points.forEach((end, i) => {
-          const start = points[i - 1];
-          if (!valid(start) || !valid(end)) return;
-          const a = view.project(start);
-          const b = view.project(end);
-          if (a.distanceTo(b) < 48) return;
-          const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-          const icon = L.divIcon({
-            className: "route-arrow", iconSize: [16, 16],
-            html: '<svg viewBox="0 0 16 16" style="transform:rotate(' + angle + 'deg)"><path d="M4 1l8 7-8 7" stroke="#254ac2" stroke-width="6" fill="none"/><path d="M4 1l8 7-8 7" stroke="white" stroke-width="3" fill="none"/></svg>',
-          });
-          L.marker(view.unproject(a.add(b).divideBy(2)), { icon, interactive: false, keyboard: false }).addTo(arrows);
-        });
-      }
-
       points.forEach((point, index) => {
         if (!valid(point)) return;
-        const previous = points[index - 1];
-        if (valid(previous)) {
-          L.polyline([previous, point], { color: "white", weight: 9, opacity: 0.9 }).addTo(view);
-          L.polyline([previous, point], { color: "#254ac2", weight: 5 }).addTo(view);
-        }
         const first = index === 0;
         const last = index === points.length - 1 && !first;
         const size = first || last ? 32 : 23;
@@ -101,25 +81,35 @@ export function RouteMap({ shipment }: { shipment: ShipmentCard }) {
         view.fitBounds(bounds, { paddingTopLeft: [35, 56], paddingBottomRight: [48, 42], maxZoom: 14, animate: false });
       };
       reset.current();
-      direction();
-      view.on("zoomend", direction);
       observer = new ResizeObserver(reset.current);
       observer.observe(target);
       setState("ready");
+      if (hasRoute) {
+        const path = await getRoad(shipment.id, controller.signal).catch(() => []);
+        if (disposed) return;
+        if (path.length) {
+          bounds.extend(L.latLngBounds(path));
+          reset.current();
+          drawRoad(L, view, path);
+        }
+        setRoad(path.length ? "ready" : "missing");
+      }
     }
     draw(element).catch(() => { if (!disposed) setState("error"); });
     return () => {
       disposed = true;
+      controller.abort();
       observer?.disconnect();
       map?.remove();
     };
-  }, [currentLatitude, currentLongitude, hasPoints, hasTruck, stopCoordinates, stops]);
+  }, [currentLatitude, currentLongitude, hasPoints, hasTruck, hasRoute, shipment.id, stopCoordinates, stops]);
 
   if (!hasPoints) return null;
   return (
     <figure className="min-w-0">
-      <div className="relative isolate overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-        <div ref={container} className="h-64 w-full sm:h-[340px]" aria-label={es ? "Mapa de ruta" : "Route map"} />
+      <div className={"relative isolate overflow-hidden rounded-xl border border-slate-200 bg-slate-100 " +
+        (expanded ? "h-72 @2xl:h-[clamp(24rem,48vh,32rem)]" : "h-64 sm:h-[340px]")}>
+        <div ref={container} className="size-full" aria-label={es ? "Mapa de ruta" : "Route map"} />
         {state === "ready" ? (
           <button className="absolute top-3 right-3 z-[1000] rounded-lg bg-white px-3 py-2 text-xs font-semibold shadow" onClick={() => reset.current()}>
             {es ? "Centrar" : "Recenter"}
@@ -129,8 +119,10 @@ export function RouteMap({ shipment }: { shipment: ShipmentCard }) {
         </p>}
       </div>
       <figcaption className="mt-2 text-xs text-slate-600">
-        {hasRoute ? (es ? "Trayecto aproximado entre paradas" : "Approximate path between stops")
-          : (es ? "Faltan coordenadas para trazar la ruta completa" : "Some stop coordinates are missing")}
+        {!hasRoute ? (es ? "Faltan coordenadas de las paradas" : "Some stop coordinates are missing")
+          : road === "loading" ? (es ? "Calculando recorrido…" : "Calculating route…")
+          : road === "ready" ? (es ? "Ruta prevista por carretera · OSRM" : "Planned road route · OSRM")
+          : (es ? "Ruta no disponible. Se muestran las ubicaciones registradas." : "Route unavailable. Showing recorded locations.")}
         {hasTruck && (es ? " · Última posición registrada" : " · Last recorded vehicle position")}
         {tilesUnavailable && (es ? " · Mapa base no disponible" : " · Basemap unavailable")}
       </figcaption>

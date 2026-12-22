@@ -67,7 +67,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 Run `npm run dev -- --webpack` and choose **Abrir demo de despacho** on the login screen. The development preview reads five synthetic shipments without a database. The addresses, distances, fuel prices, ETAs and driver details illustrate workflows. They are unsuitable for quotations or billing. A production build disables demo access.
 
-In **Dispatcher**, select a shipment and enter USD per litre, tolls and additional expenses. The estimate converts US gallons to litres using 3.785411784 L/gal. It retains recorded fuel spend until the unit price changes. The total covers fuel and entered expenses. Cost per kilometre uses the recorded trip distance. Changing shipments resets the estimate. Tracking marks the first stop A and the final stop B. The blue arrows connect adjacent stops with recorded coordinates. These straight segments show sequence and direction only. The truck marks the last recorded position. Missing coordinates leave a gap. Dispatcher tracking includes a driver preview. The viewer dashboard hides operational costs and edit controls.
+In **Dispatcher**, select a shipment and enter USD per litre, tolls and additional expenses. The estimate converts US gallons to litres using 3.785411784 L/gal. It retains recorded fuel spend until the unit price changes. The total covers fuel and entered expenses. Cost per kilometre uses the recorded trip distance. Changing shipments resets the estimate. Tracking marks the first stop A and the final stop B. Blue arrows follow the planned road geometry. The truck marks the last recorded position. Missing coordinates or unavailable routing leave only the known markers. Dispatcher tracking includes a driver preview. The viewer dashboard hides operational costs and edit controls.
 
 The layout takes cues from [Fleetio dashboards](https://help.fleetio.com/en_US/dashboard-overview), [Samsara role menus](https://kb.samsara.com/hc/en-us/articles/48621492984589-Dashboard-Menus) and [Onfleet delivery tasks](https://support.onfleet.com/hc/en-us/articles/360023910131-Create-a-Task). The dashboard prioritizes shipment status, the sidebar follows workspace permissions and route details group stops and arrival times.
 
@@ -86,3 +86,19 @@ Before replacing an existing SAP workflow, pilot one depot. Import stable trip I
 ### Local checks
 
 Use Node 24 or newer. Run `npm run lint`, `npx tsc --noEmit`, `npm run build`, then `node --test tests/*.test.mjs`. The login integration test runs the local production build on loopback port 3159 with synthetic Supabase responses. It needs no hosted credentials.
+
+### Road routing
+
+The five synthetic trips use cached full-resolution driving polylines in `lib/demo-roads.json`, generated with [OSRM](https://project-osrm.org/docs/v26.6.1/http.html) from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) data under the ODbL. Each key is an ordered list of longitude,latitude pairs. Map tiles still require network access.
+
+For operational routes, set server-only `OSRM_BASE_URL` to a trusted OSRM instance with Venezuela coverage. The authenticated road endpoint looks up the shipment and sends its ordered stop coordinates to that server. It never defaults to a public router. Verify the routing profile for the vehicle class before operational use. The map is a planned route, with no traffic, truck restriction guarantee or turn-by-turn guidance. The displayed distance and expenses come from shipment records.
+
+### Solicitudes
+
+Open the dispatcher Requests dashboard for vehicle availability, cargo, maintenance decisions, driver duty and employment information, and load reports. The demo uses synthetic contacts and historical trips. Approval simulations reset on reload.
+
+For a hosted environment, review `supabase/dispatcher_requests.sql` against the fleet schema and test it in staging. Supply a server-only Supabase secret. Populate the vehicle register, driver details keyed to existing drivers, and pending maintenance requests from verified records. Keep driver data restricted to authorized staff. The dashboard reads those records and permits dispatcher decisions on pending requests only. A decision records reviewer, timestamp and optional note. Completing a repair and changing vehicle availability remain separate operations.
+
+- [Fleetio repair approvals](https://help.fleetio.com/en_US/repair-order-approval-process) informed the separate pending queue and decision history. [Fleetio work orders](https://help.fleetio.com/en_US/work-order-overview) informed the distinction between approval and completed service.
+- [Samsara driver status and vehicle information](https://kb.samsara.com/hc/en-us/articles/49283744096653-Samsara-Assistant-in-the-Driver-App) informed the duty filters. The Venezuelan contracting categories reflect this pilot.
+- [Fleetio report exports](https://help.fleetio.com/analytics-reports/print-export-and-share-reports-5) informed filter-preserving exports. Pick a Caracas calendar day, Monday–Sunday week or month, then select creation, departure or delivery. Each event count uses its own timestamp, so counts overlap. Missing dates are excluded. The PDF and XLSX exports use the selected rows and recorded trip fuel spend. They exclude temporary calculator edits and maintenance estimates. Large fleets should move aggregation and exports to server jobs as volume grows.

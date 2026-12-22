@@ -21,6 +21,7 @@ export type ShipmentCard = {
   cargoSummary: string;
   currentLatitude?: number | null;
   currentLongitude?: number | null;
+  createdAt?: string;
   deliveredAt?: string | null;
   weightKg: number;
   temperatureCelsius?: number | null;
