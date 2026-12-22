@@ -18,7 +18,7 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
   const container = useRef<HTMLDivElement>(null);
   const reset = useRef<() => void>(() => {});
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [road, setRoad] = useState<"loading" | "ready" | "missing">("loading");
+  const [road, setRoad] = useState<"loading" | "ready" | "missing" | "partial">("loading");
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const { currentLatitude, currentLongitude, stopCoordinates, stops } = shipment;
   const hasRoute = stops.length > 1 && stops.every((_, i) => valid(stopCoordinates?.[i]));
@@ -52,6 +52,20 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
 
       const points = stops.map((_, index) => stopCoordinates?.[index] ?? null);
       const bounds = L.latLngBounds(points.filter(valid));
+      // Draw only consecutive known stops. A missing waypoint must break the guide.
+      const segments: Point[][] = [];
+      points.forEach((point, index) => {
+        const previous = points[index - 1];
+        if (valid(previous) && valid(point)) segments.push([previous, point]);
+      });
+      const guide = L.layerGroup();
+      if (segments.length) {
+        const style = { dashArray: "9 12", interactive: false };
+        L.polyline(segments, { ...style, color: "white", weight: 8 }).addTo(guide);
+        L.polyline(segments, { ...style, color: "#254ac2", weight: 4 }).addTo(guide);
+        guide.addTo(view);
+      }
+      setRoad(hasRoute ? "loading" : segments.length ? "partial" : "missing");
       points.forEach((point, index) => {
         if (!valid(point)) return;
         const first = index === 0;
@@ -88,6 +102,7 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
         const path = await getRoad(shipment.id, controller.signal).catch(() => []);
         if (disposed) return;
         if (path.length) {
+          guide.remove();
           bounds.extend(L.latLngBounds(path));
           reset.current();
           drawRoad(L, view, path);
@@ -122,7 +137,9 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
         {!hasRoute ? (es ? "Faltan coordenadas de las paradas" : "Some stop coordinates are missing")
           : road === "loading" ? (es ? "Calculando recorrido…" : "Calculating route…")
           : road === "ready" ? (es ? "Ruta prevista por carretera · OSRM" : "Planned road route · OSRM")
-          : (es ? "Ruta no disponible. Se muestran las ubicaciones registradas." : "Route unavailable. Showing recorded locations.")}
+          : (es ? "Ruta por carretera no disponible" : "Road route unavailable")}
+        {state === "ready" && (road === "partial" || (hasRoute && road !== "ready")) &&
+          (es ? " · Línea discontinua entre paradas, no apta para navegación" : " · Dashed lines connect stops, not for navigation")}
         {hasTruck && (es ? " · Última posición registrada" : " · Last recorded vehicle position")}
         {tilesUnavailable && (es ? " · Mapa base no disponible" : " · Basemap unavailable")}
       </figcaption>
