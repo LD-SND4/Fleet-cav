@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap } from "leaflet";
-import { drawRoad, getRoad } from "./road-layer";
+import { drawRoad, getRoad, type RoadSource } from "./road-layer";
 import { useLanguage } from "@/components/language-provider";
 import type { ShipmentCard } from "@/components/fleet-dashboard/types";
 
@@ -18,7 +18,7 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
   const container = useRef<HTMLDivElement>(null);
   const reset = useRef<() => void>(() => {});
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [road, setRoad] = useState<"loading" | "ready" | "missing" | "partial">("loading");
+  const [road, setRoad] = useState<"loading" | RoadSource | "missing" | "partial">("loading");
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const { currentLatitude, currentLongitude, stopCoordinates, stops } = shipment;
   const hasRoute = stops.length > 1 && stops.every((_, i) => valid(stopCoordinates?.[i]));
@@ -99,15 +99,16 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
       observer.observe(target);
       setState("ready");
       if (hasRoute) {
-        const path = await getRoad(shipment.id, controller.signal).catch(() => []);
+        const route = await getRoad(shipment.id, controller.signal).catch(() => null);
         if (disposed) return;
-        if (path.length) {
+        if (route) {
+          const { path } = route;
           guide.remove();
           bounds.extend(L.latLngBounds(path));
           reset.current();
           drawRoad(L, view, path);
         }
-        setRoad(path.length ? "ready" : "missing");
+        setRoad(route?.source ?? "missing");
       }
     }
     draw(element).catch(() => { if (!disposed) setState("error"); });
@@ -136,9 +137,10 @@ export function RouteMap({ shipment, expanded = false }: { shipment: ShipmentCar
       <figcaption className="mt-2 text-xs text-slate-600">
         {!hasRoute ? (es ? "Faltan coordenadas de las paradas" : "Some stop coordinates are missing")
           : road === "loading" ? (es ? "Calculando recorrido…" : "Calculating route…")
-          : road === "ready" ? (es ? "Ruta prevista por carretera · OSRM" : "Planned road route · OSRM")
+          : road === "cache" ? (es ? "Ruta por carretera guardada en caché" : "Cached road route")
+          : road === "osrm" ? (es ? "Ruta prevista por carretera · OSRM" : "Planned road route · OSRM")
           : (es ? "Ruta por carretera no disponible" : "Road route unavailable")}
-        {state === "ready" && (road === "partial" || (hasRoute && road !== "ready")) &&
+        {state === "ready" && (road === "partial" || (hasRoute && (road === "loading" || road === "missing"))) &&
           (es ? " · Línea discontinua entre paradas, no apta para navegación" : " · Dashed lines connect stops, not for navigation")}
         {hasTruck && (es ? " · Última posición registrada" : " · Last recorded vehicle position")}
         {tilesUnavailable && (es ? " · Mapa base no disponible" : " · Basemap unavailable")}

@@ -68,7 +68,7 @@ test("production login, permissions and sign-out with local Supabase responses",
   assert.equal((await request("/dispatcher", { headers })).status, 200);
   assert.equal((await request("/admin", { headers })).status, 307);
   const route = await request("/api/road-route?shipment=TEST", { headers });
-  assert.equal((await route.json()).geometry, "synthetic-test");
+  assert.deepEqual(await route.json(), { geometry: "synthetic-test", source: "osrm" });
   assert.equal((await request("/api/road-route?shipment=UNKNOWN", { headers })).status, 404);
   const logout = await request("/auth/account", { method: "DELETE", headers });
   assert.match(logout.headers.getSetCookie().find(c => c.startsWith("fleetcav_access_token=")), /Max-Age=0/);

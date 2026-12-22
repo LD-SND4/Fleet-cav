@@ -1,15 +1,18 @@
 import { decode } from "@mapbox/polyline";
 import type { Map as LeafletMap } from "leaflet";
 
-export async function getRoad(id: string, signal: AbortSignal) {
+export type RoadSource = "osrm" | "cache";
+type Road = { path: [number, number][]; source: RoadSource };
+
+export async function getRoad(id: string, signal: AbortSignal): Promise<Road | null> {
   const response = await fetch("/api/road-route?shipment=" + encodeURIComponent(id), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
   });
-  if (!response.ok) return [];
-  const { geometry } = await response.json();
-  if (!geometry) return [];
+  if (!response.ok) return null;
+  const { geometry, source } = await response.json();
+  if (typeof geometry !== "string" || (source !== "osrm" && source !== "cache")) return null;
   const path = decode(geometry);
-  return path.length > 1 && path.every(([lat, lng]) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180) ? path : [];
+  return path.length > 1 && path.every(([lat, lng]) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180) ? { path, source } : null;
 }
 
 export function drawRoad(L: typeof import("leaflet"), view: LeafletMap, path: [number, number][]) {
